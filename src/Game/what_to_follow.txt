@@ -1,0 +1,78 @@
+That's gonna be just chess cli, this is not about any GUI. 
+
+there is the check list what is gonna be consider (could be changed in advance), so make sure every single file works separetly.
+
+--- Chess rules to consider ---
+
+Object and players:
+- two players, white first.
+- game is won by checkmate only
+- game is drawn by 
+    1. stalemate,
+    2. dead position, 
+    3. agreement, 
+    4. repetition, 
+    5. 50/75-move rule, 
+    6. insufficient-mating-material rules.
+
+Board and setup:
+- 8x8 board, a1 is dark; h1 is light.
+
+Piece movement:
+- King:    one square in any direction. May not move into check. May castle once under strict conditions.
+- Queen:   any number of empty squares horizontally, vertically, diagonally.
+- Rook:    any number of empty squares horizontally, vertiacally.
+- Bishop:  any number of empty squares diagonally.
+- Knight:  L-shape movement; can jump over pieces.
+- Pawn:    forward one if empty; from starting rank forward two if both squares empty; captures one square diagonally forward; en passant; promotes on last rank
+
+Legal move:
+- A move is legal only if, after it, your own king is not in check.
+- You may never capture the king. cechmate end the game before a king is captured.
+- If your king is attacked, you are in check and must make a move that removes the check: move king, capture attcker, or block the attack.
+- In double check, only a king move can be legal.
+- Kings may never be adjacent.
+
+Castling:
+- Kingside: White e1–g1, rook h1–f1; Black e8–g8, rook h8–f8.
+- Queenside: White e1–c1, rook a1–d1; Black e8–c8, rook a8–d8.
+- legal only if all are true:
+  1. King and that rook have never moved earlier in the game. Moving and returning still loses the right permanently.
+  2. No pieces between king and rook.
+  3. King is not in check on its starting square.
+  4. King does not pass through an attacked square.
+  5. King does not land on an attacked square.
+
+En passant conditions:
+- Only a pawn on its fifth rank can capture en passant: White pawn on rank 5, Black pawn on rank 4.
+- Opponent’s pawn must have just advanced two squares from its starting rank and landed beside your pawn.
+- You capture as if it had moved only one square: your pawn moves diagonally to the skipped square; the captured pawn is removed from its landing square.
+- It must be done on the very next move. If you make any other move, the right is lost forever.
+- En passant is optional.
+- It is illegal if it would expose your own king to check, e.g. if your pawn is pinned or the captured pawn was blocking a line.
+- En passant can be the only legal move; it can give check, checkmate, or stalemate; it can be used to escape check if legal.
+- It cannot promote directly because the capture lands on rank 6 or rank 3.
+
+Promotion:
+- A pawn reaching the last rank must immediately become a queen, rook, bishop, or knight of the same color.
+- It may not remain a pawn or become a king.
+- You may promote to a piece already on the board; multiple queens are legal.
+- Promotion is not complete until the piece is chosen/replaced. If promotion gives check/checkmate, that is immediate.
+
+Checkmate and stalemate:
+- Checkmate: side to move is in check and has no legal move. Game over; checking side wins.
+- Stalemate: side to move is not in check and has no legal move. Game over; draw immediately.
+	Dead position: Automatic immediate draw if neither player can possibly checkmate by any legal sequence of moves, no matter how bad the play.
+	75-move rule: Automatic draw if 75 moves by each player occur with no pawn move and no capture, unless the last move checkmated.
+	Fivefold repetition: Automatic draw if the same position occurs five times, unless the last move checkmated.
+
+
+
+--- Check list for special rules, not included simple movement ---
+- 75-move rule
+- fivefold repetition
+- dead position
+- checkmate
+- promotion
+- en passant
+- castling

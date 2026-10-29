@@ -1,0 +1,5 @@
+Board is completed. just handle the actually board, not game's rights.
+Color,Piece,PieceType are all about to just handle the value of square. Also finished.
+Square is currenly just to conver user input to indexes - nothing else. Main is just a tool to contain cli and game.
+
+Game is master class, this holds board, rights, and validate all things. Is important to not grow it to huge sizes, better to create new classes instead.

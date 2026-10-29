@@ -1,0 +1,3 @@
+Currenly it's gonna be fully empty until the Game is gonna be finished.
+Use this chatlink to proceed any futher: https://chatgpt.com/c/6a465023-7cd0-83eb-9ee6-d4c733d3cb45?src=history_search
+That's gonna be just EngineCLI which has to support any GUI as chesscom lichess or any gui app.
