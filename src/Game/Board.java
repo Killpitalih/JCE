@@ -5,7 +5,7 @@ import java.util.Arrays;
 public class Board {
     private Piece[] board = new Piece[64];
 
-    public void initialization() {
+    public Board() {
         Arrays.fill(board, null);
 
         PieceType[] backRank = {
@@ -35,25 +35,43 @@ public class Board {
         }
 
         // White back rank: indexes 56-63
-        for (int i = 56; i < 64; i++) {
-            board[i] = new Piece(backRank[i], Color.WHITE);
+        for (int i = 0; i < 8; i++) {
+            board[i + 56] = new Piece(backRank[i], Color.WHITE);
         }
     }
 
-    public void move(int from, int to) {
+    public static boolean validOutOfBounce(int from, int to) {
         if (from < 0 || from >= 64 || to < 0 || to >= 64) {
-            throw new IllegalArgumentException("Invalid square index");
+            return false;
         }
+        return true;
+    }
+
+    public static boolean validOutOfBounce(int squareIndex) {
+        if(squareIndex < 0 || squareIndex >= 64) {
+            return false;
+        }
+        return true;
+    }
+
+    public Board(Board previous) {
+        this.board = previous.board.clone();
+    }
+
+    public void move(int from, int to) {
+        if (!validOutOfBounce(from, to)) return;
         
         this.board[to] = this.board[from];
         this.board[from] = null;
     }
 
     public void setPiece(int squareIndex, Piece piece) { // for en-passant and maybe promotion.
+        if (!validOutOfBounce(squareIndex)) return;
         this.board[squareIndex] = piece;
     }
 
-    public Piece getPiec(int squareIndex) {
+    public Piece getPiece(int squareIndex) {
+        if (!validOutOfBounce(squareIndex)) return null;
         return board[squareIndex];
     }
 }
