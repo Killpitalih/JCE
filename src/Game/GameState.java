@@ -9,7 +9,7 @@ public class GameState {
     private boolean blackCanCastleKingside;
     private boolean blackCanCastleQueenside;
 
-    private int enPassantTarget;
+    private int enPassantPawnSquare;
 
     public GameState() {
         nextMovingColor = Color.WHITE;
@@ -17,7 +17,7 @@ public class GameState {
         whiteCanCastleKingside = true;
         blackCanCastleQueenside = true;
         blackCanCastleKingside = true;
-        enPassantTarget = -1;
+        enPassantPawnSquare = -1;
     }
 
     public GameState(GameState previous) {
@@ -26,7 +26,7 @@ public class GameState {
         this.whiteCanCastleKingside = previous.whiteCanCastleKingside;
         this.blackCanCastleQueenside = previous.blackCanCastleQueenside;
         this.blackCanCastleKingside = previous.blackCanCastleKingside;
-        this.enPassantTarget = previous.enPassantTarget;
+        this.enPassantPawnSquare = previous.enPassantPawnSquare;
     }
 
     public void switchTurn() {
@@ -49,16 +49,32 @@ public class GameState {
         blackCanCastleQueenside = false;
     }
 
-    public void setEnPassantTarget(int squareIndex) {
-        enPassantTarget = squareIndex;
+    public boolean canWhiteCastleKingside() {
+        return whiteCanCastleKingside;
     }
 
-    public void clearEnPassantTarget() {
-        enPassantTarget = -1;
+    public boolean canWhiteCastleQueenside() {
+        return whiteCanCastleQueenside;
     }
 
-    public int getEnPassantTarget() {
-        return enPassantTarget;
+    public boolean canBlackCastleKingside() {
+        return blackCanCastleKingside;
+    }
+
+    public boolean canBlackCastleQueenside() {
+        return blackCanCastleQueenside;
+    }
+
+    public void setEnPassantPawnSquare(int squareIndex) {
+        enPassantPawnSquare = squareIndex;
+    }
+
+    public void clearEnPassantPawnSquare() {
+        enPassantPawnSquare = -1;
+    }
+
+    public int getEnPassantPawnSquare() {
+        return enPassantPawnSquare;
     }
 
     public Color nextColorMove() {

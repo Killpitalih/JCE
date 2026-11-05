@@ -11,14 +11,14 @@ public class Game {
 
     public Game() {
         this.board = new Board();
-
         this.state = new GameState();
-        this.validator = new MoveValidator(board, state);
 
+        this.validator = new MoveValidator(board, state);
         this.history = new Stack<>();
     }
 
     private void updateGameState() {
+        state.switchTurn();
     }
 
     public boolean makeMove(int from, int to) {
