@@ -19,6 +19,8 @@ public class Game {
 
     private void updateGameState() {
         state.switchTurn();
+        // update castle rules if rooks or kings moved, means from and to
+        // enpassant
     }
 
     public boolean makeMove(int from, int to) {

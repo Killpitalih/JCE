@@ -31,6 +31,23 @@ public class PawnMoveGenerator implements MoveGenerator {
         }
 
         // Captures
+        moves.addAll(generateCaptureMoves(squareIndex, board));
+
+        // En passant
+        int enPassantPawnSquare = state.getEnPassantPawnSquare();
+        if (enPassantPawnSquare != -1 && Math.abs(enPassantPawnSquare % 8 - squareIndex % 8) == 1 && enPassantPawnSquare / 8 == squareIndex / 8) {
+            moves.add(enPassantPawnSquare + direction * 8);
+        }
+
+        return moves;
+    }
+
+    public List<Integer> generateCaptureMoves(int squareIndex, Board board) {
+        List<Integer> moves = new java.util.ArrayList<>();
+        Piece movingPiece = board.getPiece(squareIndex);
+
+        int direction = movingPiece.color() == Color.WHITE ? -1 : 1;
+        // Captures
         int[] captureOffsets = { direction * 8 - 1, direction * 8 + 1 };
         for (int offset : captureOffsets) {
             int targetSquare = squareIndex + offset;
@@ -44,13 +61,6 @@ public class PawnMoveGenerator implements MoveGenerator {
                 }
             }
         }
-
-        // En passant
-        int enPassantPawnSquare = state.getEnPassantPawnSquare();
-        if (enPassantPawnSquare != -1 && Math.abs(enPassantPawnSquare % 8 - squareIndex % 8) == 1 && enPassantPawnSquare / 8 == squareIndex / 8) {
-            moves.add(enPassantPawnSquare + direction * 8);
-        }
-
         return moves;
     }
 }

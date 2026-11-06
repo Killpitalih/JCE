@@ -77,7 +77,7 @@ public class GameState {
         return enPassantPawnSquare;
     }
 
-    public Color nextColorMove() {
+    public Color getNextColorMove() {
         return nextMovingColor;
     }
 }

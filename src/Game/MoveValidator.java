@@ -1,5 +1,8 @@
 package Game;
 
+import java.util.List;
+import java.util.Map;
+
 import Game.PiecesMovesGenerator.BishopMoveGenerator;
 import Game.PiecesMovesGenerator.KingMoveGenerator;
 import Game.PiecesMovesGenerator.KnightMoveGenerator;
@@ -11,6 +14,17 @@ import Game.PiecesMovesGenerator.RookMoveGenerator;
 public class MoveValidator {
     private Board board;
     private GameState state;
+    private final PawnMoveGenerator pawnGenerator = new PawnMoveGenerator();
+    private final KingMoveGenerator kingGenerator = new KingMoveGenerator();
+
+    private final Map<PieceType, MoveGenerator> generatorByType = Map.of(
+        PieceType.PAWN,   new PawnMoveGenerator(),
+        PieceType.KNIGHT, new KnightMoveGenerator(),
+        PieceType.BISHOP, new BishopMoveGenerator(),
+        PieceType.ROOK,   new RookMoveGenerator(),
+        PieceType.QUEEN,  new QueenMoveGenerator(),
+        PieceType.KING,   new KingMoveGenerator()
+    );
 
     public MoveValidator(Board board, GameState state) {
         this.board = board;
@@ -22,42 +36,112 @@ public class MoveValidator {
         this.state = state;
     }
 
+    private int findKing(Color kingColor, Board tempBoard) {
+        for (int i = 0; i < 64; i++) {
+            Piece kingPiece = tempBoard.getPiece(i);
+            if (kingPiece != null && kingPiece.color() == kingColor && kingPiece.type() == PieceType.KING) return i;
+        }
+        throw new IllegalStateException("King not found");
+    }
+
     private boolean isLegalByPieceRights(int from, int to) {
         Piece piece = board.getPiece(from);
 
-        MoveGenerator generator = switch (piece.type()) {
-            case PAWN -> new PawnMoveGenerator();
-            case KNIGHT -> new KnightMoveGenerator();
-            case BISHOP -> new BishopMoveGenerator();
-            case ROOK -> new RookMoveGenerator();
-            case QUEEN -> new QueenMoveGenerator();
-            case KING -> new KingMoveGenerator();
-
-            default -> throw new IllegalArgumentException("Unknown piece type: " + piece.type());
-        };
+        MoveGenerator generator = generatorByType.get(piece.type());
         return generator.generateMoves(from, board, state).contains(to);
     }
 
-    private boolean isCheckAfterMove() {
-        return false; // TODO
+    private boolean isCastling(int from, int to) {
+        Piece piece = board.getPiece(from);
+    
+        if (piece.type() != PieceType.KING) return false;
+    
+        int initialKingPosition = piece.color() == Color.WHITE ? 60 : 4;
+    
+        return from == initialKingPosition
+            && Math.abs(to - from) == 2;
+    }
+
+    private boolean isCastlingPathSafe(int from, int to) {
+        Color opponent = state.getNextColorMove().opposite();
+        int step = Integer.signum(to - from);   // +1 or -1
+    
+        for (int i = from; ; i += step) {
+            Board temp = new Board(board);
+            if (i!=from) temp.move(from, i);
+            if (isSquareAttacked(temp, i, opponent)) {
+                return false;
+            }
+            if (i == to) break;                 // includes the destination
+        }
+        return true;
+    }
+
+    private boolean isEnPassant(int from, int to) {
+        Piece movingPiece = board.getPiece(from);
+    
+        if (movingPiece.type() != PieceType.PAWN) return false;
+        if (board.getPiece(to) != null) return false;
+    
+        int enPassantPawnSquare = state.getEnPassantPawnSquare();
+        if (enPassantPawnSquare == -1) return false;
+    
+        int direction = movingPiece.color() == Color.WHITE ? -1 : 1;
+    
+        return to == enPassantPawnSquare + direction * 8;
+    }
+    
+    private boolean isCheckAfterMove(int from, int to) { // Is check after move, or during castling - this perhaps will be in separate function/class
+        Board temporatyBoard = new Board(board);
+        // TODO - promotions
+        if (isEnPassant(from, to)) 
+            temporatyBoard.setPiece(state.getEnPassantPawnSquare(), null);
+        
+        temporatyBoard.move(from, to);
+
+        int kingPosition = findKing(state.getNextColorMove(), temporatyBoard);
+        return isSquareAttacked(temporatyBoard, kingPosition, state.getNextColorMove().opposite());
     }
 
     private boolean validateBasicConditions(int from, int to) { // condition for every piece, doesn depend on a piece
         if (!Board.validOutOfBounce(from, to)) return false;
         if (board.getPiece(from) == null) return false;
-        if (state.nextColorMove() == board.getPiece(from).color()) return false;
-        if (board.getPiece(from).color() != board.getPiece(to).color()) return false;
+        if (board.getPiece(to) != null && board.getPiece(to).type() == PieceType.KING) return false;
+        if (state.getNextColorMove() != board.getPiece(from).color()) return false;
+        if (board.getPiece(from).color() == board.getPiece(to).color()) return false;
 
         return true;
     }
 
     private boolean isSquareAttacked(Board board, int squareIndex, Color byColor) {
-        // creat own class, that is not a small code. A hell of a lot thing to consider: Pawn forward move, King castle, Sqaures occupied by friendly pieces.
-        return false; // TODO
+        for (int i = 0; i < 64; i++) {
+            Piece attackingPiece = board.getPiece(i);
+            if (attackingPiece != null && attackingPiece.color() == byColor) {
+                List<Integer> moves;
+                if (attackingPiece.type() == PieceType.PAWN) {
+                    moves = this.pawnGenerator.generateCaptureMoves(i, board);
+                }
+                else if (attackingPiece.type() == PieceType.KING) {
+                    moves = this.kingGenerator.generateOrdinaryMoves(i, board);
+                }
+                else {
+                    MoveGenerator generator = generatorByType.get(attackingPiece.type());
+                    moves = generator.generateMoves(i, board, state);
+                }
+                if (moves.contains(squareIndex)) return true;
+            }
+        }
+        return false; 
     }
 
     public boolean isMoveLegal(int from, int to) {
-        if (validateBasicConditions(from, to) && isLegalByPieceRights(from, to) && isCheckAfterMove()) return true;
+        if (!validateBasicConditions(from, to) || !isLegalByPieceRights(from, to)) return false;
+        if (isCastling(from, to)) {
+            return isCastlingPathSafe(from, to);
+        }
+        else if (!isCheckAfterMove(from, to)) {
+            return true;
+        }
         return false;
     }
 }
