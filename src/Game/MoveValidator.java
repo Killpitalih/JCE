@@ -51,15 +51,14 @@ public class MoveValidator {
         return generator.generateMoves(from, board, state).contains(to);
     }
 
-    private boolean isCastling(int from, int to) {
+    private boolean isPromotion(int from, int to) {
         Piece piece = board.getPiece(from);
     
-        if (piece.type() != PieceType.KING) return false;
+        if (piece.type() != PieceType.PAWN) return false;
     
-        int initialKingPosition = piece.color() == Color.WHITE ? 60 : 4;
-    
-        return from == initialKingPosition
-            && Math.abs(to - from) == 2;
+        return piece.color() == Color.WHITE
+            ? to / 8 == 0
+            : to / 8 == 7;
     }
 
     private boolean isCastlingPathSafe(int from, int to) {
@@ -77,27 +76,10 @@ public class MoveValidator {
         return true;
     }
 
-    private boolean isEnPassant(int from, int to) {
-        Piece movingPiece = board.getPiece(from);
-    
-        if (movingPiece.type() != PieceType.PAWN) return false;
-        if (board.getPiece(to) != null) return false;
-    
-        int enPassantPawnSquare = state.getEnPassantPawnSquare();
-        if (enPassantPawnSquare == -1) return false;
-    
-        int direction = movingPiece.color() == Color.WHITE ? -1 : 1;
-    
-        return to == enPassantPawnSquare + direction * 8;
-    }
-    
     private boolean isCheckAfterMove(int from, int to) { // Is check after move, or during castling - this perhaps will be in separate function/class
         Board temporatyBoard = new Board(board);
         // TODO - promotions
-        if (isEnPassant(from, to)) 
-            temporatyBoard.setPiece(state.getEnPassantPawnSquare(), null);
-        
-        temporatyBoard.move(from, to);
+        MoveExecutor.applyMove(temporatyBoard, state, from, to);
 
         int kingPosition = findKing(state.getNextColorMove(), temporatyBoard);
         return isSquareAttacked(temporatyBoard, kingPosition, state.getNextColorMove().opposite());
@@ -108,7 +90,7 @@ public class MoveValidator {
         if (board.getPiece(from) == null) return false;
         if (board.getPiece(to) != null && board.getPiece(to).type() == PieceType.KING) return false;
         if (state.getNextColorMove() != board.getPiece(from).color()) return false;
-        if (board.getPiece(from).color() == board.getPiece(to).color()) return false;
+        if (board.getPiece(to) != null && board.getPiece(from).color() == board.getPiece(to).color()) return false;
 
         return true;
     }
@@ -135,13 +117,28 @@ public class MoveValidator {
     }
 
     public boolean isMoveLegal(int from, int to) {
-        if (!validateBasicConditions(from, to) || !isLegalByPieceRights(from, to)) return false;
-        if (isCastling(from, to)) {
+        if (!validateBasicConditions(from, to) || !isLegalByPieceRights(from, to) || isPromotion(from, to)) return false;
+        if (MoveExecutor.isCastling(board, from, to)) {
             return isCastlingPathSafe(from, to);
         }
         else if (!isCheckAfterMove(from, to)) {
             return true;
         }
+        return false;
+    }
+
+    public boolean isMoveLegal(int from, int to, PieceType promotionType) {
+        if (!validateBasicConditions(from, to) || !isLegalByPieceRights(from, to)) return false;
+        if (!isPromotion(from, to)) return false;
+        if (promotionType == null) return false;
+
+        if (promotionType != PieceType.QUEEN
+                && promotionType != PieceType.ROOK
+                && promotionType != PieceType.BISHOP
+                && promotionType != PieceType.KNIGHT) {
+            return false;
+        }
+        if (!isCheckAfterMove(from, to)) return true;
         return false;
     }
 }
