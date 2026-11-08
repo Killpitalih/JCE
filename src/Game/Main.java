@@ -15,6 +15,9 @@ public class Main {
                 if (prev) System.out.println("Previous move undone");
                 else System.out.println("No previous move to undo");
             }
+            else if (move.equals("s")) {
+                System.out.println(game.getGameStatus());
+            }
 
             else if (move.length() == 4) {
                 int fromMove = Square.valueOf(move.substring(0, 2).toUpperCase()).index();

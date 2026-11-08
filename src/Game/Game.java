@@ -6,12 +6,14 @@ public class Game {
     private Board board;
     private GameState state;
     private MoveValidator validator;
+    private GameStatus status;
 
     private Stack<UndoInfo> history;
 
     public Game() {
         this.board = new Board();
         this.state = new GameState();
+        this.status = GameStatus.ONGOING;
 
         this.validator = new MoveValidator(board, state);
         this.history = new Stack<>();
@@ -20,6 +22,7 @@ public class Game {
     private void updateGameState(int from, int to) {
         state.switchTurn();
         updateEnPassantSquare(from, to);
+        updateGameStatus();
     }
 
     private void updateCastlingRights(int from, int to) {
@@ -58,12 +61,29 @@ public class Game {
         }
     }
 
+    private void updateGameStatus() {
+        if (validator.isKingInCheck(board)) {
+            if (!validator.hasAnyLegalMoves()) {
+                status = GameStatus.CHECKMATE;
+            } else {
+                status = GameStatus.CHECK;
+            }
+        } else {
+            if (!validator.hasAnyLegalMoves()) {
+                status = GameStatus.STALEMATE;
+            } else {
+                status = GameStatus.ONGOING;
+            }
+        }
+    }
+
     public boolean makeMove(int from, int to) {
         // Validate Move
+        if (status == GameStatus.STALEMATE || status == GameStatus.CHECKMATE) return false;
         if (!validator.isMoveLegal(from, to)) return false;
 
         // Save Previous state
-        history.push(new UndoInfo(board, state));
+        history.push(new UndoInfo(board, state, status));
         
         // Make move
         updateCastlingRights(from, to);
@@ -77,10 +97,11 @@ public class Game {
 
     public boolean makeMove(int from, int to, PieceType promotionType) {
         // Validate Move
+        if (status == GameStatus.STALEMATE || status == GameStatus.CHECKMATE) return false;
         if (!validator.isMoveLegal(from, to, promotionType)) return false;
 
         // Save Previous state
-        history.push(new UndoInfo(board, state));
+        history.push(new UndoInfo(board, state, status));
         
         // Make move
         updateCastlingRights(from, to);
@@ -104,9 +125,14 @@ public class Game {
 
         board = new Board(previous.getPreviousBoard());
         state = new GameState(previous.getPreviousState());
+        status = previous.getPreviousStatus();
 
         validator.updateGame(board, state);
 
         return true;
+    }
+
+    public GameStatus getGameStatus() {
+        return status;
     }
 }

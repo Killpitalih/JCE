@@ -76,13 +76,30 @@ public class MoveValidator {
         return true;
     }
 
+    public boolean hasAnyLegalMoves() {
+        for (int from = 0; from < 64; from++) {
+            Piece piece = board.getPiece(from);
+            if (piece != null && piece.color() == state.getNextColorMove()) {
+                for (int to = 0; to < 64; to++) {
+                    if (isMoveLegal(from, to)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    public boolean isKingInCheck(Board board) {
+        int kingPosition = findKing(state.getNextColorMove(), board);
+        return isSquareAttacked(board, kingPosition, state.getNextColorMove().opposite());
+    }
+
     private boolean isCheckAfterMove(int from, int to) { // Is check after move, or during castling - this perhaps will be in separate function/class
         Board temporatyBoard = new Board(board);
-        // TODO - promotions
         MoveExecutor.applyMove(temporatyBoard, state, from, to);
 
-        int kingPosition = findKing(state.getNextColorMove(), temporatyBoard);
-        return isSquareAttacked(temporatyBoard, kingPosition, state.getNextColorMove().opposite());
+        return isKingInCheck(temporatyBoard);
     }
 
     private boolean validateBasicConditions(int from, int to) { // condition for every piece, doesn depend on a piece
