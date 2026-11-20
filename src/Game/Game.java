@@ -1,5 +1,6 @@
 package Game;
 
+import java.util.List;
 import java.util.Stack;
 
 public class Game {
@@ -134,5 +135,17 @@ public class Game {
 
     public GameStatus getGameStatus() {
         return status;
+    }
+
+    public List<Move> getAllLegalMoves() {
+        return validator.getAllLegalMoves();
+    }
+
+    public Color nextMovingColor() {
+        return state.getNextColorMove();
+    }
+
+    public Board getBoardSnapshot() {
+        return new Board(board);
     }
 }

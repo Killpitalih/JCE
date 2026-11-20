@@ -77,17 +77,34 @@ public class MoveValidator {
     }
 
     public boolean hasAnyLegalMoves() {
+        return !getAllLegalMoves().isEmpty();
+    }
+
+    public List<Move> getAllLegalMoves() {
+        List<Move> legalMoves = new java.util.ArrayList<>();
         for (int from = 0; from < 64; from++) {
             Piece piece = board.getPiece(from);
-            if (piece != null && piece.color() == state.getNextColorMove()) {
-                for (int to = 0; to < 64; to++) {
-                    if (isMoveLegal(from, to)) {
-                        return true;
-                    }
+            if (piece == null || piece.color() != state.getNextColorMove()) continue; 
+            MoveGenerator generator = generatorByType.get(piece.type());
+            for (int to : generator.generateMoves(from, board, state)) {
+                if (isMoveLegal(from, to)) {
+                    legalMoves.add(new Move(from, to));
+                }
+                if (isMoveLegal(from, to, PieceType.QUEEN)) {
+                    legalMoves.add(new Move(from, to, PieceType.QUEEN));
+                }
+                if (isMoveLegal(from, to, PieceType.ROOK)) {
+                    legalMoves.add(new Move(from, to, PieceType.ROOK));
+                }
+                if (isMoveLegal(from, to, PieceType.BISHOP)) {
+                    legalMoves.add(new Move(from, to, PieceType.BISHOP));
+                }
+                if (isMoveLegal(from, to, PieceType.KNIGHT)) {
+                    legalMoves.add(new Move(from, to, PieceType.KNIGHT));
                 }
             }
         }
-        return false;
+        return legalMoves;
     }
 
     public boolean isKingInCheck(Board board) {
