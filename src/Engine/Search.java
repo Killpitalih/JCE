@@ -14,8 +14,8 @@ public class Search {
         
         if (status == GameStatus.CHECKMATE) {
             int score = game.nextMovingColor() == Color.WHITE
-                ? -100_000
-                : 100_000;
+                ? -100_000 - 5 * depth  // muliplying depth by 5 to make sure that checkmate in fewer moves is better than checkmate in more moves, and avoid PST impact
+                : 100_000 + 5 * depth;
         
             return new ScoredMove(null, score);
         }

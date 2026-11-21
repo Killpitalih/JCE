@@ -77,7 +77,25 @@ public class MoveValidator {
     }
 
     public boolean hasAnyLegalMoves() {
-        return !getAllLegalMoves().isEmpty();
+        for (int from = 0; from < 64; from++) {
+            Piece piece = board.getPiece(from);
+            if (piece == null || piece.color() != state.getNextColorMove()) continue; 
+            MoveGenerator generator = generatorByType.get(piece.type());
+            for (int to : generator.generateMoves(from, board, state)) {
+                boolean isPromotion =
+                    piece.type() == PieceType.PAWN &&
+                    (to / 8 == 0 || to / 8 == 7);
+    
+                boolean legal = isPromotion
+                    ? isMoveLegal(new Move(from, to, PieceType.QUEEN))
+                    : isMoveLegal(new Move(from, to));
+    
+                if (legal) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public List<Move> getAllLegalMoves() {
@@ -87,19 +105,13 @@ public class MoveValidator {
             if (piece == null || piece.color() != state.getNextColorMove()) continue; 
             MoveGenerator generator = generatorByType.get(piece.type());
             for (int to : generator.generateMoves(from, board, state)) {
-                if (isMoveLegal(from, to)) {
+                if (isMoveLegal(new Move(from, to))) {
                     legalMoves.add(new Move(from, to));
                 }
-                if (isMoveLegal(from, to, PieceType.QUEEN)) {
+                if (isMoveLegal(new Move(from, to, PieceType.QUEEN))) {
                     legalMoves.add(new Move(from, to, PieceType.QUEEN));
-                }
-                if (isMoveLegal(from, to, PieceType.ROOK)) {
                     legalMoves.add(new Move(from, to, PieceType.ROOK));
-                }
-                if (isMoveLegal(from, to, PieceType.BISHOP)) {
                     legalMoves.add(new Move(from, to, PieceType.BISHOP));
-                }
-                if (isMoveLegal(from, to, PieceType.KNIGHT)) {
                     legalMoves.add(new Move(from, to, PieceType.KNIGHT));
                 }
             }
@@ -150,7 +162,13 @@ public class MoveValidator {
         return false; 
     }
 
-    public boolean isMoveLegal(int from, int to) {
+    public boolean isMoveLegal(Move move) {
+        int from = move.from();
+        int to = move.to();
+        if (move.promotion() != null) {
+            return isMoveLegalPromotion(move);
+        }
+
         if (!validateBasicConditions(from, to) || !isLegalByPieceRights(from, to) || isPromotion(from, to)) return false;
         if (MoveExecutor.isCastling(board, from, to)) {
             return isCastlingPathSafe(from, to);
@@ -161,7 +179,11 @@ public class MoveValidator {
         return false;
     }
 
-    public boolean isMoveLegal(int from, int to, PieceType promotionType) {
+    private boolean isMoveLegalPromotion(Move move) {
+        int from = move.from();
+        int to = move.to();
+        PieceType promotionType = move.promotion();
+        
         if (!validateBasicConditions(from, to) || !isLegalByPieceRights(from, to)) return false;
         if (!isPromotion(from, to)) return false;
         if (promotionType == null) return false;

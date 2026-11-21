@@ -81,7 +81,7 @@ public class Game {
     public boolean makeMove(int from, int to) {
         // Validate Move
         if (status == GameStatus.STALEMATE || status == GameStatus.CHECKMATE) return false;
-        if (!validator.isMoveLegal(from, to)) return false;
+        if (!validator.isMoveLegal(new Move(from, to))) return false;
 
         // Save Previous state
         history.push(new UndoInfo(board, state, status));
@@ -99,7 +99,7 @@ public class Game {
     public boolean makeMove(int from, int to, PieceType promotionType) {
         // Validate Move
         if (status == GameStatus.STALEMATE || status == GameStatus.CHECKMATE) return false;
-        if (!validator.isMoveLegal(from, to, promotionType)) return false;
+        if (!validator.isMoveLegal(new Move(from, to, promotionType))) return false;
 
         // Save Previous state
         history.push(new UndoInfo(board, state, status));
@@ -117,6 +117,9 @@ public class Game {
         updateGameState(from, to); 
 
         return true;
+    }
+
+    public void makeMoveUnchecked(Move move) {  // Using Move as parameter because 
     }
 
     public boolean undoLastMove() {
