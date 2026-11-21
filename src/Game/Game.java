@@ -20,13 +20,15 @@ public class Game {
         this.history = new Stack<>();
     }
 
-    private void updateGameState(int from, int to) {
+    private void updateGameState(Move move) {
         state.switchTurn();
-        updateEnPassantSquare(from, to);
+        updateEnPassantSquare(move);
         updateGameStatus();
     }
 
-    private void updateCastlingRights(int from, int to) {
+    private void updateCastlingRights(Move move) {
+        int from = move.from();
+        int to = move.to();
         if (from == 60) { // White King
             state.removeWhiteKingCastleRight();
             state.removeWhiteQueenCastleRight();
@@ -53,7 +55,10 @@ public class Game {
         }
     }
 
-    private void updateEnPassantSquare(int from, int to) {
+    private void updateEnPassantSquare(Move move) {
+        int from = move.from();
+        int to = move.to();
+
         Piece piece = board.getPiece(to);
         if (piece.type() == PieceType.PAWN && Math.abs(to - from) == 16) {
             state.setEnPassantPawnSquare(to);
@@ -77,49 +82,49 @@ public class Game {
             }
         }
     }
-
+    
     public boolean makeMove(int from, int to) {
-        // Validate Move
-        if (status == GameStatus.STALEMATE || status == GameStatus.CHECKMATE) return false;
-        if (!validator.isMoveLegal(new Move(from, to))) return false;
-
-        // Save Previous state
-        history.push(new UndoInfo(board, state, status));
-        
-        // Make move
-        updateCastlingRights(from, to);
-        MoveExecutor.applyMove(board, state, from, to);
-
-        // Update game state
-        updateGameState(from, to); 
-
-        return true;
+        return makeMove(new Move(from, to));
     }
-
     public boolean makeMove(int from, int to, PieceType promotionType) {
+        return makeMove(new Move(from, to, promotionType));
+    }
+
+    public boolean makeMove(Move move) {
         // Validate Move
         if (status == GameStatus.STALEMATE || status == GameStatus.CHECKMATE) return false;
-        if (!validator.isMoveLegal(new Move(from, to, promotionType))) return false;
+        if (!validator.isMoveLegal(move)) return false;
 
-        // Save Previous state
-        history.push(new UndoInfo(board, state, status));
-        
-        // Make move
-        updateCastlingRights(from, to);
-        MoveExecutor.applyMove(board, state, from, to);
-
-        // Handle Promotion
-        if (board.getPiece(to).type() == PieceType.PAWN && (to / 8 == 0 || to / 8 == 7)) {
-            board.setPiece(to, new Piece(promotionType, board.getPiece(to).color()));
-        }
-
-        // Update game state
-        updateGameState(from, to); 
+        applyMoveInternal(move);
 
         return true;
     }
+
 
     public void makeMoveUnchecked(Move move) {  // Using Move as parameter because 
+        applyMoveInternal(move);
+    }
+
+    private void applyMoveInternal(Move move) {
+        // Save previous state
+        history.push(new UndoInfo(board, state, status));
+    
+        // Execute move
+        updateCastlingRights(move);
+        MoveExecutor.applyMove(board, state, move);
+    
+        // Handle promotion
+        if (move.promotion() != null) {
+            Piece piece = board.getPiece(move.to());
+    
+            board.setPiece(
+                move.to(),
+                new Piece(move.promotion(), piece.color())
+            );
+        }
+    
+        // Update game state
+        updateGameState(move);
     }
 
     public boolean undoLastMove() {

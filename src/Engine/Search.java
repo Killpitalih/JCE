@@ -35,13 +35,7 @@ public class Search {
             int maxEval = Integer.MIN_VALUE;
             for (Move move : legalMoves) {
                 // game.makeMove(move.from(), move.to());
-                boolean successful = move.promotion() == null
-                    ? game.makeMove(move.from(), move.to())
-                    : game.makeMove(move.from(), move.to(), move.promotion());
-                
-                if (!successful) {
-                    throw new IllegalStateException("Generated legal move was rejected");
-                }
+                game.makeMoveUnchecked(move);
                 //
                 ScoredMove evalMove = minimax(game, depth - 1, alpha, beta, false);
                 game.undoLastMove();
@@ -60,13 +54,7 @@ public class Search {
             int minEval = Integer.MAX_VALUE;
             for (Move move : legalMoves) {
                 //game.makeMove(move.from(), move.to());
-                boolean successful = move.promotion() == null
-                    ? game.makeMove(move.from(), move.to())
-                    : game.makeMove(move.from(), move.to(), move.promotion());
-                
-                if (!successful) {
-                    throw new IllegalStateException("Generated legal move was rejected");
-                }
+                game.makeMoveUnchecked(move);
                 //
                 ScoredMove evalMove = minimax(game, depth - 1, alpha, beta, true);
                 game.undoLastMove();

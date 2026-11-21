@@ -44,14 +44,20 @@ public class MoveValidator {
         throw new IllegalStateException("King not found");
     }
 
-    private boolean isLegalByPieceRights(int from, int to) {
+    private boolean isLegalByPieceRights(Move move) {
+        int from = move.from();
+        int to = move.to();
+
         Piece piece = board.getPiece(from);
 
         MoveGenerator generator = generatorByType.get(piece.type());
         return generator.generateMoves(from, board, state).contains(to);
     }
 
-    private boolean isPromotion(int from, int to) {
+    private boolean isPromotion(Move move) {
+        int from = move.from();
+        int to = move.to();
+
         Piece piece = board.getPiece(from);
     
         if (piece.type() != PieceType.PAWN) return false;
@@ -61,7 +67,10 @@ public class MoveValidator {
             : to / 8 == 7;
     }
 
-    private boolean isCastlingPathSafe(int from, int to) {
+    private boolean isCastlingPathSafe(Move move) {
+        int from = move.from();
+        int to = move.to();
+
         Color opponent = state.getNextColorMove().opposite();
         int step = Integer.signum(to - from);   // +1 or -1
     
@@ -82,11 +91,7 @@ public class MoveValidator {
             if (piece == null || piece.color() != state.getNextColorMove()) continue; 
             MoveGenerator generator = generatorByType.get(piece.type());
             for (int to : generator.generateMoves(from, board, state)) {
-                boolean isPromotion =
-                    piece.type() == PieceType.PAWN &&
-                    (to / 8 == 0 || to / 8 == 7);
-    
-                boolean legal = isPromotion
+                boolean legal = isPromotion(new Move(from, to))
                     ? isMoveLegal(new Move(from, to, PieceType.QUEEN))
                     : isMoveLegal(new Move(from, to));
     
@@ -105,14 +110,21 @@ public class MoveValidator {
             if (piece == null || piece.color() != state.getNextColorMove()) continue; 
             MoveGenerator generator = generatorByType.get(piece.type());
             for (int to : generator.generateMoves(from, board, state)) {
-                if (isMoveLegal(new Move(from, to))) {
-                    legalMoves.add(new Move(from, to));
-                }
-                if (isMoveLegal(new Move(from, to, PieceType.QUEEN))) {
-                    legalMoves.add(new Move(from, to, PieceType.QUEEN));
-                    legalMoves.add(new Move(from, to, PieceType.ROOK));
-                    legalMoves.add(new Move(from, to, PieceType.BISHOP));
-                    legalMoves.add(new Move(from, to, PieceType.KNIGHT));
+                if (isPromotion(new Move(from, to))) {
+                    Move queenPromotion = new Move(from, to, PieceType.QUEEN);
+            
+                    if (isMoveLegal(queenPromotion)) {
+                        legalMoves.add(queenPromotion);
+                        legalMoves.add(new Move(from, to, PieceType.ROOK));
+                        legalMoves.add(new Move(from, to, PieceType.BISHOP));
+                        legalMoves.add(new Move(from, to, PieceType.KNIGHT));
+                    }
+                } else {
+                    Move move = new Move(from, to);
+            
+                    if (isMoveLegal(move)) {
+                        legalMoves.add(move);
+                    }
                 }
             }
         }
@@ -124,14 +136,17 @@ public class MoveValidator {
         return isSquareAttacked(board, kingPosition, state.getNextColorMove().opposite());
     }
 
-    private boolean isCheckAfterMove(int from, int to) { // Is check after move, or during castling - this perhaps will be in separate function/class
+    private boolean isCheckAfterMove(Move move) { // Is check after move, or during castling - this perhaps will be in separate function/class
         Board temporatyBoard = new Board(board);
-        MoveExecutor.applyMove(temporatyBoard, state, from, to);
+        MoveExecutor.applyMove(temporatyBoard, state, move);
 
         return isKingInCheck(temporatyBoard);
     }
 
-    private boolean validateBasicConditions(int from, int to) { // condition for every piece, doesn depend on a piece
+    private boolean validateBasicConditions(Move move) { // condition for every piece, doesn depend on a piece
+        int from = move.from();
+        int to = move.to();
+
         if (!Board.validOutOfBounce(from, to)) return false;
         if (board.getPiece(from) == null) return false;
         if (board.getPiece(to) != null && board.getPiece(to).type() == PieceType.KING) return false;
@@ -163,29 +178,25 @@ public class MoveValidator {
     }
 
     public boolean isMoveLegal(Move move) {
-        int from = move.from();
-        int to = move.to();
         if (move.promotion() != null) {
             return isMoveLegalPromotion(move);
         }
 
-        if (!validateBasicConditions(from, to) || !isLegalByPieceRights(from, to) || isPromotion(from, to)) return false;
-        if (MoveExecutor.isCastling(board, from, to)) {
-            return isCastlingPathSafe(from, to);
+        if (!validateBasicConditions(move) || !isLegalByPieceRights(move) || isPromotion(move)) return false;
+        if (MoveExecutor.isCastling(board, move)) {
+            return isCastlingPathSafe(move);
         }
-        else if (!isCheckAfterMove(from, to)) {
+        else if (!isCheckAfterMove(move)) {
             return true;
         }
         return false;
     }
 
     private boolean isMoveLegalPromotion(Move move) {
-        int from = move.from();
-        int to = move.to();
         PieceType promotionType = move.promotion();
         
-        if (!validateBasicConditions(from, to) || !isLegalByPieceRights(from, to)) return false;
-        if (!isPromotion(from, to)) return false;
+        if (!validateBasicConditions(move) || !isLegalByPieceRights(move)) return false;
+        if (!isPromotion(move)) return false;
         if (promotionType == null) return false;
 
         if (promotionType != PieceType.QUEEN
@@ -194,7 +205,7 @@ public class MoveValidator {
                 && promotionType != PieceType.KNIGHT) {
             return false;
         }
-        if (!isCheckAfterMove(from, to)) return true;
+        if (!isCheckAfterMove(move)) return true;
         return false;
     }
 }

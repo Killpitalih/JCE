@@ -1,7 +1,10 @@
 package Game;
 
 public class MoveExecutor {
-    private static void applyCastling(Board board, int from, int to) {
+    private static void applyCastling(Board board, Move move) {
+        int from = move.from();
+        int to = move.to();
+
         board.move(from, to);
         // Rook moving
         switch (to) {
@@ -12,12 +15,18 @@ public class MoveExecutor {
         }
     }
 
-    private static void applyEnPassant(Board board, GameState state, int from, int to) {
+    private static void applyEnPassant(Board board, GameState state, Move move) {
+        int from = move.from();
+        int to = move.to();
+
         board.move(from, to);
         board.setPiece(state.getEnPassantPawnSquare(), null);
     }
 
-    static boolean isCastling(Board board, int from, int to) {
+    static boolean isCastling(Board board, Move move) {
+        int from = move.from();
+        int to = move.to();
+
         Piece piece = board.getPiece(from);
     
         if (piece.type() != PieceType.KING) return false;
@@ -28,7 +37,9 @@ public class MoveExecutor {
             && Math.abs(to - from) == 2;
     }
 
-    static boolean isEnPassant(Board board, GameState state, int from, int to) {
+    static boolean isEnPassant(Board board, GameState state, Move move) {
+        int from = move.from();
+        int to = move.to();
         Piece movingPiece = board.getPiece(from);
     
         if (movingPiece.type() != PieceType.PAWN) return false;
@@ -42,11 +53,14 @@ public class MoveExecutor {
         return to == enPassantPawnSquare + direction * 8;
     }
 
-    protected static void applyMove(Board board, GameState state, int from, int to) {
-        if (isCastling(board, from, to)) {
-            applyCastling(board, from, to);
-        } else if (isEnPassant(board, state, from, to)) {
-            applyEnPassant(board, state, from, to);
+    protected static void applyMove(Board board, GameState state, Move move) {
+        int from = move.from();
+        int to = move.to();
+
+        if (isCastling(board, move)) {
+            applyCastling(board, move);
+        } else if (isEnPassant(board, state, move)) {
+            applyEnPassant(board, state, move);
         } else {
             board.move(from, to);
         }
