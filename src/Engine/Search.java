@@ -9,13 +9,14 @@ import Game.Move;
 
 // actually, in future with bigger depth it could cause a problems. because we already have got legal moves list and doing makeMove we are checking all the way around from generation all possible moves and other stuff inside isMoveLegal()
 public class Search {
+    //Map<Long, TranspositionEntry> transpositionTable = new HashMap<>();
     private ScoredMove minimax(Game game, int depth, int alpha, int beta, boolean maximizingPlayer) {
         GameStatus status = game.getGameStatus();
         
         if (status == GameStatus.CHECKMATE) {
             int score = game.nextMovingColor() == Color.WHITE
-                ? -100_000 - 5 * depth  // muliplying depth by 5 to make sure that checkmate in fewer moves is better than checkmate in more moves, and avoid PST impact
-                : 100_000 + 5 * depth;
+                ? -100_000 - depth
+                : 100_000 + depth;
         
             return new ScoredMove(null, score);
         }
