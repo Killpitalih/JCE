@@ -2,7 +2,10 @@ package Engine;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
 
 import Game.Board;
 import Game.Color;
@@ -11,21 +14,43 @@ import Game.GameStatus;
 import Game.Move;
 import Game.PieceType;
 
-// actually, in future with bigger depth it could cause a problems. because we already have got legal moves list and doing makeMove we are checking all the way around from generation all possible moves and other stuff inside isMoveLegal()
 public class Search {
-    //Map<Long, TranspositionEntry> transpositionTable = new HashMap<>();
-    private ScoredMove minimax(Game game, int depth, int alpha, int beta, boolean maximizingPlayer) {
+    static final int MATE_SCORE = 100_000;
+    static final int MATE_THRESHOLD = 90_000;
+    private final Map<Long, TranspositionEntry> transpositionTable = new HashMap<>();
+    private boolean timedSearch = false;
+    private long deadlineNanos;
+    private long nodes;
+
+    record IterationInfo(int depth, int score, long nodes, long elapsedNanos) {}
+
+    private static final class SearchTimeout extends RuntimeException {
+        SearchTimeout() {
+            super(null, null, false, false);
+        }
+    }
+
+    private void checkTime() {
+        if (timedSearch && System.nanoTime() - deadlineNanos > 0) {
+            throw new SearchTimeout();
+        }
+    }
+
+    private ScoredMove minimax(Game game, int depth, int alpha, int beta, boolean maximizingPlayer, Move preferredMove) {
+        checkTime();
+        nodes++;
+
         GameStatus status = game.getGameStatus();
         
         if (status == GameStatus.CHECKMATE) {
             int score = game.nextMovingColor() == Color.WHITE
-                ? -100_000 - depth
-                : 100_000 + depth;
+                ? -MATE_SCORE - depth
+                : MATE_SCORE + depth;
         
             return new ScoredMove(null, score);
         }
         
-        if (status == GameStatus.STALEMATE) {
+        if (status == GameStatus.STALEMATE || status == GameStatus.DRAW) {
             return new ScoredMove(null, 0);
         }
         
@@ -34,8 +59,40 @@ public class Search {
             return new ScoredMove(null, quiescence(game, alpha, beta, 0)); // Quiescence search
         }
 
+        long key = game.positionKey();
+        TranspositionEntry entry = transpositionTable.get(key);
+        if (entry != null && entry.depth() == depth && Math.abs((long) entry.score()) < MATE_THRESHOLD) {
+            int score = entry.score();
+
+            boolean canReturn = switch (entry.bound()) {
+                case EXACT -> true;
+                case LOWER_BOUND -> score >= beta;
+                case UPPER_BOUND -> score <= alpha;
+            };
+
+            if (canReturn) {
+                return new ScoredMove(entry.bestMove(), score);
+            }
+        }
+        if (preferredMove == null && entry != null) {
+            preferredMove = entry.bestMove();
+        }
+        int originalAlpha = alpha;
+        int originalBeta = beta;
+
         List<ScoredMove> legalMoves = orderedMoves(game, game.getBoardSnapshot(), false);
         ScoredMove bestMove = null;
+
+        if (preferredMove != null) { // move from previous depth as preferred move
+            // Prioritize the preferred move if it's legal
+            for (int i = 0; i < legalMoves.size(); i++) {
+                if (preferredMove.equals(legalMoves.get(i).getMove())) {
+                    ScoredMove preferred = legalMoves.remove(i);
+                    legalMoves.add(0, preferred);
+                    break;
+                }
+            }
+        }
 
         if (maximizingPlayer) {
             int maxEval = Integer.MIN_VALUE;
@@ -43,9 +100,13 @@ public class Search {
                 Move move = candidate.getMove();
                 // game.makeMove(move.from(), move.to());
                 game.makeMoveUnchecked(move);
+                ScoredMove evalMove;
                 //
-                ScoredMove evalMove = minimax(game, depth - 1, alpha, beta, false);
-                game.undoLastMove();
+                try {
+                    evalMove = minimax(game, depth - 1, alpha, beta, false, null);
+                } finally {
+                    game.undoLastMove();
+                }
 
                 if (evalMove.getScore() > maxEval) {
                     maxEval = evalMove.getScore();
@@ -56,16 +117,19 @@ public class Search {
                     break; // Beta cut-off
                 }
             }
-            return bestMove;
         } else {
             int minEval = Integer.MAX_VALUE;
             for (ScoredMove candidate : legalMoves) {
                 Move move = candidate.getMove();
                 //game.makeMove(move.from(), move.to());
                 game.makeMoveUnchecked(move);
+                ScoredMove evalMove;
                 //
-                ScoredMove evalMove = minimax(game, depth - 1, alpha, beta, true);
-                game.undoLastMove();
+                try {
+                    evalMove = minimax(game, depth - 1, alpha, beta, true, null);
+                } finally {
+                    game.undoLastMove();
+                }
 
                 if (evalMove.getScore() < minEval) {
                     minEval = evalMove.getScore();
@@ -76,16 +140,36 @@ public class Search {
                     break; // Alpha cut-off
                 }
             }
-            return bestMove;
         }
+
+        if (bestMove != null && (entry == null || depth >= entry.depth())) {
+            int score = bestMove.getScore();
+            BoundType bound;
+
+            if (score <= originalAlpha) {
+                bound = BoundType.UPPER_BOUND;
+            } else if (score >= originalBeta) {
+                bound = BoundType.LOWER_BOUND;
+            } else {
+                bound = BoundType.EXACT;
+            }
+
+            transpositionTable.put(key, new TranspositionEntry(depth, score, bestMove.getMove(), bound));
+        }
+        return bestMove;
     }
 
     private int quiescence(Game game, int alpha, int beta, int ply) {
+        checkTime();
+        if (ply > 0) {
+            nodes++; // Minimax already counted the position at ply zero.
+        }
+
         GameStatus status = game.getGameStatus();
         boolean maximizing = game.nextMovingColor() == Color.WHITE;
 
         if (status == GameStatus.CHECKMATE) {
-            return maximizing ? -100_000 + ply : 100_000 - ply;
+            return maximizing ? -MATE_SCORE + ply : MATE_SCORE - ply;
         }
         if (status == GameStatus.STALEMATE || status == GameStatus.DRAW) {
             return 0;
@@ -174,10 +258,49 @@ public class Search {
     }
 
     public Move findBestMove(Game game, int depth) {
-        boolean maximizingPlayer = game.nextMovingColor() == Color.WHITE;
+        return findBestMove(game, depth, 0);
+    }
 
-        ScoredMove bestMove = minimax(game, depth, Integer.MIN_VALUE, Integer.MAX_VALUE, maximizingPlayer);
-        return bestMove.getMove();
+    public Move findBestMove(Game game, int depth, long moveTimeMs) {
+        return findBestMove(game, depth, moveTimeMs, null);
+    }
+
+    Move findBestMove(Game game, int depth, long moveTimeMs, Consumer<IterationInfo> reportProgress) {
+        long startNanos = System.nanoTime();
+        timedSearch = moveTimeMs > 0;
+        deadlineNanos = startNanos + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(moveTimeMs);
+        nodes = 0;
+
+        transpositionTable.clear();
+
+        List<Move> legalMoves = game.getAllLegalMoves();
+        if (legalMoves.isEmpty()) {
+            return null;
+        }
+
+        boolean maximizingPlayer = game.nextMovingColor() == Color.WHITE;
+        Move bestMove = legalMoves.get(0); // Fallback if depth 1 runs out of time .
+        Move preferredMove = null;
+
+        try {
+            for (int currentDepth = 1; currentDepth <= depth; currentDepth++) {
+                ScoredMove result = minimax(game, currentDepth, Integer.MIN_VALUE, Integer.MAX_VALUE, maximizingPlayer, preferredMove);
+                if (result.getMove() == null) {
+                    break;
+                }
+                bestMove = result.getMove();
+                preferredMove = bestMove; // Use the best move from the previous depth as the preferred move for the next depth
+                if (reportProgress != null) {
+                    int score = maximizingPlayer ? result.getScore() : -result.getScore();
+                    reportProgress.accept(new IterationInfo(currentDepth, score, nodes, System.nanoTime() - startNanos));
+                }
+            }
+        } catch (SearchTimeout timeout) {
+            //
+        }
+
+        //ScoredMove bestMove = minimax(game, depth, Integer.MIN_VALUE, Integer.MAX_VALUE, maximizingPlayer);
+        return bestMove;
     }
 }
 // codex resume 01a1ffc8-7740-7021-bf78-73e30831b025

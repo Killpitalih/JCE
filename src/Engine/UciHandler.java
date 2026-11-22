@@ -7,8 +7,9 @@ import Game.Move;
 import Game.PieceType;
 
 public class UciHandler {
+    private static final int DEFAULT_DEPTH = 5;
+    private static final int TIMED_DEPTH_LIMIT = 64;
     private Game game = new Game();
-    private int depth = 5;
 
     public void run() {
         Scanner scanner = new Scanner(System.in);
@@ -115,24 +116,47 @@ public class UciHandler {
     }
 
     private void handleGo(String command) {
-        String[] parts = command.split(" ");
-        int depth = this.depth; // Default depth
-        for (int i = 1; i < parts.length; i++) {
-            if (parts[i].equals("depth") && i + 1 < parts.length) {
-                depth = Integer.parseInt(parts[i + 1]);
-                break;
+        String[] parts = command.split("\\s+");
+        Integer requestedDepth = null;
+        long moveTimeMs = 0;
+        for (int i = 1; i + 1 < parts.length; i++) {
+            switch (parts[i]) {
+                case "depth" -> requestedDepth = Integer.parseInt(parts[++i]);
+                case "movetime" -> moveTimeMs = Long.parseLong(parts[++i]);
             }
         }
 
-        //System.err.println("info string Searching for best move..." + " Current depth: " + this.depth);
+        int searchDepth = moveTimeMs > 0 ? TIMED_DEPTH_LIMIT : DEFAULT_DEPTH;
+        if (requestedDepth != null) {
+            searchDepth = requestedDepth;
+        }
+
         Engine engine = new Engine();
-        depth = 5;
         long start = System.nanoTime();
-        Move bestMove = engine.findBestMove(game, depth);
+
+        long searchBudgetMs = moveTimeMs > 0 ? Math.max(1L, moveTimeMs - Math.min(50L, moveTimeMs / 10)) : 0L;
+
+        Move bestMove = engine.findBestMove(game, searchDepth, searchBudgetMs, this::reportSearchProgress);
         long elapsedMs = (System.nanoTime() - start) / 1_000_000;
 
         System.out.println("info string Search time: " + elapsedMs + " ms");
 
         System.out.println("bestmove " + moveToUci(bestMove));
+    }
+
+    private void reportSearchProgress(Search.IterationInfo info) {
+        long elapsedMs = info.elapsedNanos() / 1_000_000;
+        long nps = (long) (info.nodes() * 1_000_000_000.0 / Math.max(1L, info.elapsedNanos()));
+        String score = "cp " + info.score();
+        int magnitude = Math.abs(info.score());
+        if (magnitude >= Search.MATE_THRESHOLD) {
+            // Main search adds remaining depth to mate scores, while quiescence subtracts extra plies.
+            int matePlies = info.depth() + Search.MATE_SCORE - magnitude;
+            int mateMoves = (matePlies + 1) / 2;
+            score = "mate " + (info.score() > 0 ? mateMoves : -mateMoves);
+        }
+        System.out.println("info depth " + info.depth() + " score " + score
+            + " nodes " + info.nodes() + " time " + elapsedMs + " nps " + nps);
+        System.out.flush();
     }
 }

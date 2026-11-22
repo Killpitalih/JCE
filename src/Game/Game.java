@@ -1,6 +1,7 @@
 package Game;
 
 import java.util.List;
+import java.util.Random;
 import java.util.Stack;
 
 public class Game {
@@ -10,6 +11,33 @@ public class Game {
     private GameStatus status;
 
     private Stack<UndoInfo> history;
+
+    private static final long[][][] PIECE_KEYS = new long[Color.values().length][PieceType.values().length][64]; // [color][pieceType][square]
+    private static final long BLACK_TO_MOVE_KEY;
+    private static final long[] CASTLING_KEYS = new long[4];
+    private static final long[] EN_PASSANT_KEYS = new long[64];
+
+    static {
+        Random random = new Random(42L);
+
+        for (long[][] colorKeys : PIECE_KEYS) {
+            for (long[] pieceKeys : colorKeys) {
+                for (int i = 0; i < 64; i++) {
+                    pieceKeys[i] = random.nextLong();
+                }
+            }
+        }
+
+        BLACK_TO_MOVE_KEY = random.nextLong();
+        
+        for (int i = 0; i < CASTLING_KEYS.length; i++) {
+            CASTLING_KEYS[i] = random.nextLong();
+        }
+
+        for (int i = 0; i < EN_PASSANT_KEYS.length; i++) {
+            EN_PASSANT_KEYS[i] = random.nextLong();
+        }
+    }
 
     public Game() {
         this.board = new Board();
@@ -155,5 +183,40 @@ public class Game {
 
     public Board getBoardSnapshot() {
         return new Board(board);
+    }
+
+    public long positionKey() {
+        long key = 0L;
+
+        for (int square = 0; square < 64; square++) {
+            Piece piece = board.getPiece(square);
+            if (piece != null) {
+                key ^= PIECE_KEYS[piece.color().ordinal()][piece.type().ordinal()][square];
+            }
+        }
+
+        if (state.getNextColorMove() == Color.BLACK) {
+            key ^= BLACK_TO_MOVE_KEY;
+        }
+        
+        if (state.canWhiteCastleKingside()) {
+            key ^= CASTLING_KEYS[0];
+        }
+        if (state.canWhiteCastleQueenside()) {
+            key ^= CASTLING_KEYS[1];
+        }
+        if (state.canBlackCastleKingside()) {
+            key ^= CASTLING_KEYS[2];
+        }
+        if (state.canBlackCastleQueenside()) {
+            key ^= CASTLING_KEYS[3];
+        }
+
+        int enPassantSquare = state.getEnPassantPawnSquare();
+        if (enPassantSquare >= 0) {
+            key ^= EN_PASSANT_KEYS[enPassantSquare];
+        }
+
+        return key;
     }
 }
