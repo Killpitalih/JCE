@@ -37,11 +37,7 @@ public class MoveValidator {
     }
 
     private int findKing(Color kingColor, Board tempBoard) {
-        for (int i = 0; i < 64; i++) {
-            Piece kingPiece = tempBoard.getPiece(i);
-            if (kingPiece != null && kingPiece.color() == kingColor && kingPiece.type() == PieceType.KING) return i;
-        }
-        throw new IllegalStateException("King not found");
+        return tempBoard.getKingPosition(kingColor);
     }
 
     private boolean isLegalByPieceRights(Move move) {
@@ -91,11 +87,7 @@ public class MoveValidator {
             if (piece == null || piece.color() != state.getNextColorMove()) continue; 
             MoveGenerator generator = generatorByType.get(piece.type());
             for (int to : generator.generateMoves(from, board, state)) {
-                boolean legal = isPromotion(new Move(from, to))
-                    ? isMoveLegal(new Move(from, to, PieceType.QUEEN))
-                    : isMoveLegal(new Move(from, to));
-    
-                if (legal) {
+                if (isMoveLegalForGeneratedMove(new Move(from, to))) {
                     return true;
                 }
             }
@@ -104,27 +96,34 @@ public class MoveValidator {
     }
 
     public List<Move> getAllLegalMoves() {
+        return collectLegalMoves(false);
+    }
+
+    public List<Move> getAllTacticalLegalMoves() {
+        return collectLegalMoves(!isKingInCheck(board));
+    }
+
+    private List<Move> collectLegalMoves(boolean tacticalOnly) {
         List<Move> legalMoves = new java.util.ArrayList<>();
         for (int from = 0; from < 64; from++) {
             Piece piece = board.getPiece(from);
-            if (piece == null || piece.color() != state.getNextColorMove()) continue; 
+            if (piece == null || piece.color() != state.getNextColorMove()) continue;
             MoveGenerator generator = generatorByType.get(piece.type());
             for (int to : generator.generateMoves(from, board, state)) {
-                if (isPromotion(new Move(from, to))) {
-                    Move queenPromotion = new Move(from, to, PieceType.QUEEN);
-            
-                    if (isMoveLegal(queenPromotion)) {
-                        legalMoves.add(queenPromotion);
-                        legalMoves.add(new Move(from, to, PieceType.ROOK));
-                        legalMoves.add(new Move(from, to, PieceType.BISHOP));
-                        legalMoves.add(new Move(from, to, PieceType.KNIGHT));
-                    }
+                Move move = new Move(from, to);
+                boolean promotion = isPromotion(move);
+                // A generated pawn move to another file is a capture, including en passant.
+                boolean pawnCapture = piece.type() == PieceType.PAWN && from % 8 != to % 8;
+                if (tacticalOnly && !promotion && !pawnCapture && board.getPiece(to) == null) continue;
+                if (!isMoveLegalForGeneratedMove(move)) continue;
+
+                if (promotion) {
+                    legalMoves.add(new Move(from, to, PieceType.QUEEN));
+                    legalMoves.add(new Move(from, to, PieceType.ROOK));
+                    legalMoves.add(new Move(from, to, PieceType.BISHOP));
+                    legalMoves.add(new Move(from, to, PieceType.KNIGHT));
                 } else {
-                    Move move = new Move(from, to);
-            
-                    if (isMoveLegal(move)) {
-                        legalMoves.add(move);
-                    }
+                    legalMoves.add(move);
                 }
             }
         }
@@ -157,24 +156,21 @@ public class MoveValidator {
     }
 
     private boolean isSquareAttacked(Board board, int squareIndex, Color byColor) {
-        for (int i = 0; i < 64; i++) {
-            Piece attackingPiece = board.getPiece(i);
-            if (attackingPiece != null && attackingPiece.color() == byColor) {
-                List<Integer> moves;
-                if (attackingPiece.type() == PieceType.PAWN) {
-                    moves = this.pawnGenerator.generateCaptureMoves(i, board);
-                }
-                else if (attackingPiece.type() == PieceType.KING) {
-                    moves = this.kingGenerator.generateOrdinaryMoves(i, board);
-                }
-                else {
-                    MoveGenerator generator = generatorByType.get(attackingPiece.type());
-                    moves = generator.generateMoves(i, board, state);
-                }
-                if (moves.contains(squareIndex)) return true;
-            }
+        return board.isSquareAttacked(squareIndex, byColor);
+    }
+
+    private boolean isMoveLegalForGeneratedMove(Move move) {
+        Piece captured = board.getPiece(move.to());
+        if (captured != null && captured.type() == PieceType.KING) return false;
+        
+        if (MoveExecutor.isCastling(board, move)) {
+            return isCastlingPathSafe(move);
         }
-        return false; 
+        else if (!isCheckAfterMove(move)) {
+            return true;
+        }
+        return false;
+
     }
 
     public boolean isMoveLegal(Move move) {

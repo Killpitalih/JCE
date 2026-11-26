@@ -48,10 +48,12 @@ public class Game {
         this.history = new Stack<>();
     }
 
-    private void updateGameState(Move move) {
+    private void updateGameState(Move move, boolean refreshStatus) {
         state.switchTurn();
         updateEnPassantSquare(move);
-        updateGameStatus();
+        if (refreshStatus) {
+            updateGameStatus();
+        }
     }
 
     private void updateCastlingRights(Move move) {
@@ -123,17 +125,21 @@ public class Game {
         if (status == GameStatus.STALEMATE || status == GameStatus.CHECKMATE) return false;
         if (!validator.isMoveLegal(move)) return false;
 
-        applyMoveInternal(move);
+        applyMoveInternal(move, true);
 
         return true;
     }
 
 
-    public void makeMoveUnchecked(Move move) {  // Using Move as parameter because 
-        applyMoveInternal(move);
+    public void makeMoveUnchecked(Move move) {
+        makeMoveUnchecked(move, true);
     }
 
-    private void applyMoveInternal(Move move) {
+    public void makeMoveUnchecked(Move move, boolean refreshStatus) {
+        applyMoveInternal(move, refreshStatus);
+    }
+
+    private void applyMoveInternal(Move move, boolean refreshStatus) {
         // Save previous state
         history.push(new UndoInfo(board, state, status));
     
@@ -152,7 +158,7 @@ public class Game {
         }
     
         // Update game state
-        updateGameState(move);
+        updateGameState(move, refreshStatus);
     }
 
     public boolean undoLastMove() {
@@ -173,8 +179,16 @@ public class Game {
         return status;
     }
 
+    public boolean isSideToMoveInCheck() {
+        return validator.isKingInCheck(board);
+    }
+
     public List<Move> getAllLegalMoves() {
         return validator.getAllLegalMoves();
+    }
+
+    public List<Move> getAllTacticalLegalMoves() {
+        return validator.getAllTacticalLegalMoves();
     }
 
     public Color nextMovingColor() {

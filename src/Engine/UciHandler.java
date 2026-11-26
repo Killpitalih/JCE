@@ -7,7 +7,7 @@ import Game.Move;
 import Game.PieceType;
 
 public class UciHandler {
-    private static final int DEFAULT_DEPTH = 5;
+    private static final int DEFAULT_DEPTH = 8;
     private static final int TIMED_DEPTH_LIMIT = 64;
     private Game game = new Game();
 

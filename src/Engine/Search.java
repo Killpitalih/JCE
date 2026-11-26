@@ -36,24 +36,10 @@ public class Search {
         }
     }
 
-    private ScoredMove minimax(Game game, int depth, int alpha, int beta, boolean maximizingPlayer, Move preferredMove) {
+    private ScoredMove minimax(Game game, int depth, int alpha, int beta, boolean maximizingPlayer, Move preferredMove, boolean root) {
         checkTime();
         nodes++;
 
-        GameStatus status = game.getGameStatus();
-        
-        if (status == GameStatus.CHECKMATE) {
-            int score = game.nextMovingColor() == Color.WHITE
-                ? -MATE_SCORE - depth
-                : MATE_SCORE + depth;
-        
-            return new ScoredMove(null, score);
-        }
-        
-        if (status == GameStatus.STALEMATE || status == GameStatus.DRAW) {
-            return new ScoredMove(null, 0);
-        }
-        
         if (depth < 1) {
             //return new ScoredMove(null, Evaluator.evaluate(game.getBoardSnapshot()));
             return new ScoredMove(null, quiescence(game, alpha, beta, 0)); // Quiescence search
@@ -81,6 +67,13 @@ public class Search {
         int originalBeta = beta;
 
         List<ScoredMove> legalMoves = orderedMoves(game, game.getBoardSnapshot(), false);
+        if (legalMoves.isEmpty()) {
+            int score = 0;
+            if (game.isSideToMoveInCheck()) {
+                score = maximizingPlayer ? -MATE_SCORE - depth : MATE_SCORE + depth;
+            }
+            return new ScoredMove(null, score);
+        }
         ScoredMove bestMove = null;
 
         if (preferredMove != null) { // move from previous depth as preferred move
@@ -94,25 +87,24 @@ public class Search {
             }
         }
 
+        boolean canReduce = !root && depth >= 4 && !game.isSideToMoveInCheck();
+        canReduce = false;
+        // The ordering assigns zero priority only to quiet moves.
+        int moveIndex = 0;
+
         if (maximizingPlayer) {
             int maxEval = Integer.MIN_VALUE;
             for (ScoredMove candidate : legalMoves) {
                 Move move = candidate.getMove();
-                // game.makeMove(move.from(), move.to());
-                game.makeMoveUnchecked(move);
-                ScoredMove evalMove;
-                //
-                try {
-                    evalMove = minimax(game, depth - 1, alpha, beta, false, null);
-                } finally {
-                    game.undoLastMove();
-                }
+                boolean reduce = canReduce && moveIndex >= 4 && candidate.getScore() == 0;
+                moveIndex++;
+                int score = searchChild(game, move, depth, alpha, beta, true, reduce);
 
-                if (evalMove.getScore() > maxEval) {
-                    maxEval = evalMove.getScore();
+                if (score > maxEval) {
+                    maxEval = score;
                     bestMove = new ScoredMove(move, maxEval);
                 }
-                alpha = Math.max(alpha, evalMove.getScore());
+                alpha = Math.max(alpha, score);
                 if (beta <= alpha) {
                     break; // Beta cut-off
                 }
@@ -121,21 +113,15 @@ public class Search {
             int minEval = Integer.MAX_VALUE;
             for (ScoredMove candidate : legalMoves) {
                 Move move = candidate.getMove();
-                //game.makeMove(move.from(), move.to());
-                game.makeMoveUnchecked(move);
-                ScoredMove evalMove;
-                //
-                try {
-                    evalMove = minimax(game, depth - 1, alpha, beta, true, null);
-                } finally {
-                    game.undoLastMove();
-                }
+                boolean reduce = canReduce && moveIndex >= 4 && candidate.getScore() == 0;
+                moveIndex++;
+                int score = searchChild(game, move, depth, alpha, beta, false, reduce);
 
-                if (evalMove.getScore() < minEval) {
-                    minEval = evalMove.getScore();
+                if (score < minEval) {
+                    minEval = score;
                     bestMove = new ScoredMove(move, minEval);
                 }
-                beta = Math.min(beta, evalMove.getScore());
+                beta = Math.min(beta, score);
                 if (beta <= alpha) {
                     break; // Alpha cut-off
                 }
@@ -157,6 +143,21 @@ public class Search {
             transpositionTable.put(key, new TranspositionEntry(depth, score, bestMove.getMove(), bound));
         }
         return bestMove;
+    }
+
+    private int searchChild(Game game, Move move, int depth, int alpha, int beta, boolean maximizingPlayer, boolean reduce) {
+        game.makeMoveUnchecked(move, depth == 1);
+        try {
+            if (reduce && !game.isSideToMoveInCheck()) {
+                int trialScore = minimax(game, depth - 2, alpha, beta, !maximizingPlayer, null, false).getScore();
+                if (maximizingPlayer ? trialScore <= alpha : trialScore >= beta) {
+                    return trialScore;
+                }
+            }
+            return minimax(game, depth - 1, alpha, beta, !maximizingPlayer, null, false).getScore();
+        } finally {
+            game.undoLastMove();
+        }
     }
 
     private int quiescence(Game game, int alpha, int beta, int ply) {
@@ -221,7 +222,7 @@ public class Search {
     }
 
     private List<ScoredMove> orderedMoves(Game game, Board board, boolean tacticalOnly) {
-        List<Move> legalMoves = game.getAllLegalMoves();
+        List<Move> legalMoves = tacticalOnly ? game.getAllTacticalLegalMoves() : game.getAllLegalMoves();
         List<ScoredMove> ordered = new ArrayList<>(legalMoves.size());
         for (Move move : legalMoves) {
             PieceType attacker = board.getPiece(move.from()).type();
@@ -239,9 +240,7 @@ public class Search {
             if (move.promotion() != null) {
                 priority += 100 + orderingValue(move.promotion());
             }
-            if (!tacticalOnly || priority > 0) {
-                ordered.add(new ScoredMove(move, priority));
-            }
+            ordered.add(new ScoredMove(move, priority));
         }
         ordered.sort(Comparator.comparingInt(ScoredMove::getScore).reversed());
         return ordered;
@@ -284,7 +283,7 @@ public class Search {
 
         try {
             for (int currentDepth = 1; currentDepth <= depth; currentDepth++) {
-                ScoredMove result = minimax(game, currentDepth, Integer.MIN_VALUE, Integer.MAX_VALUE, maximizingPlayer, preferredMove);
+                ScoredMove result = minimax(game, currentDepth, Integer.MIN_VALUE, Integer.MAX_VALUE, maximizingPlayer, preferredMove, true);
                 if (result.getMove() == null) {
                     break;
                 }
