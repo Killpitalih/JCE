@@ -228,12 +228,46 @@ public class BitBoard {
         return null;
     }
 
+    public PieceType getPieceType(int squareIndex) {
+        if (!validOutOfBounce(squareIndex)) return null;
+
+        long squareMask = 1L << (squareIndex ^ 56);
+
+        if ((whitePawns & squareMask) != 0 || (blackPawns & squareMask) != 0) return PieceType.PAWN;
+        if ((whiteKnights & squareMask) != 0 || (blackKnights & squareMask) != 0) return PieceType.KNIGHT;
+        if ((whiteBishops & squareMask) != 0 || (blackBishops & squareMask) != 0) return PieceType.BISHOP;
+        if ((whiteRooks & squareMask) != 0 || (blackRooks & squareMask) != 0) return PieceType.ROOK;
+        if ((whiteQueens & squareMask) != 0 || (blackQueens & squareMask) != 0) return PieceType.QUEEN;
+        if ((whiteKing & squareMask) != 0 || (blackKing & squareMask) != 0) return PieceType.KING;
+
+        return null;
+    }
+
     public int getKingPosition(Color color) {
         long kingMask = (color == Color.WHITE) ? whiteKing : blackKing;
         if (kingMask == 0b0) return -1; // King not found
 
         int position = Long.numberOfTrailingZeros(kingMask);
         return position ^ 56; // Convert back to Board index
+    }
+
+    public long getPawns(Color color) {
+        return (color == Color.WHITE) ? whitePawns : blackPawns;
+    }
+
+    public int getGamePhase() {
+        int phase = 0;
+
+        // Count pieces for both colors
+        int knights = Long.bitCount(whiteKnights) + Long.bitCount(blackKnights);
+        int bishops = Long.bitCount(whiteBishops) + Long.bitCount(blackBishops);
+        int rooks = Long.bitCount(whiteRooks) + Long.bitCount(blackRooks);
+        int queens = Long.bitCount(whiteQueens) + Long.bitCount(blackQueens);
+
+        // Calculate phase based on the number of pieces
+        phase += knights + bishops + rooks * 2 + queens * 4;
+
+        return phase;
     }
 
     protected long pieces(Color color, PieceType type) {

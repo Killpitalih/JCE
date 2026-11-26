@@ -14,8 +14,6 @@ import Game.PiecesMovesGenerator.RookMoveGenerator;
 public class MoveValidator {
     private Board board;
     private GameState state;
-    private final PawnMoveGenerator pawnGenerator = new PawnMoveGenerator();
-    private final KingMoveGenerator kingGenerator = new KingMoveGenerator();
 
     private final Map<PieceType, MoveGenerator> generatorByType = Map.of(
         PieceType.PAWN,   new PawnMoveGenerator(),
@@ -136,10 +134,25 @@ public class MoveValidator {
     }
 
     private boolean isCheckAfterMove(Move move) { // Is check after move, or during castling - this perhaps will be in separate function/class
-        Board temporatyBoard = new Board(board);
-        MoveExecutor.applyMove(temporatyBoard, state, move);
+        Piece fromPiece = board.getPiece(move.from());
+        Piece toPiece = board.getPiece(move.to());
+        try {
+            MoveExecutor.applyMove(board, state, move);
+            return isKingInCheck(board);
+        }
+        finally {
+            restoreMove(move, state.getEnPassantPawnSquare(), fromPiece, toPiece);
+        }
 
-        return isKingInCheck(temporatyBoard);
+    }
+
+    private void restoreMove(Move move, int enPassantPawnSquare, Piece fromPiece, Piece toPiece) {
+        board.setPiece(move.from(), fromPiece);
+        board.setPiece(move.to(), toPiece);
+
+        if (enPassantPawnSquare != -1) {
+            board.setPiece(enPassantPawnSquare, new Piece(PieceType.PAWN, fromPiece.color().opposite()));
+        }
     }
 
     private boolean validateBasicConditions(Move move) { // condition for every piece, doesn depend on a piece

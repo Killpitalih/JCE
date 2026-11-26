@@ -1,6 +1,5 @@
 package Game;
 
-import java.util.Arrays;
 // a8 - 0;  h1 - 63
 
 public class Board extends BitBoard {
@@ -9,6 +8,15 @@ public class Board extends BitBoard {
 
     private static final long AB_FILE = 0x0303030303030303L;
     private static final long GH_FILE = 0xC0C0C0C0C0C0C0C0L;
+
+    private static final PieceType[] PIECE_TYPES = PieceType.values();
+    private static final long[] KNIGHT_ATTACKS = new long[64];
+
+    static {
+        for (int square = 0; square < 64; square++) {
+            KNIGHT_ATTACKS[square] = knightAttacks(1L << (square ^ 56));
+        }
+    }
 
     public Board() {
         super();
@@ -47,15 +55,27 @@ public class Board extends BitBoard {
         long knights = pieces(byColor, PieceType.KNIGHT);
         if (knights == 0) return false;
 
-        long attacks = ((knights & ~A_FILE) << 15)
-                     | ((knights & ~H_FILE) << 17)
-                     | ((knights & ~AB_FILE) << 6)
-                     | ((knights & ~GH_FILE) << 10)
-                     | ((knights & ~A_FILE) >>> 17)
-                     | ((knights & ~H_FILE) >>> 15)
-                     | ((knights & ~AB_FILE) >>> 10)
-                     | ((knights & ~GH_FILE) >>> 6);
-        return (attacks & target) != 0;
+        return (knightAttacks(knights) & target) != 0;
+    }
+
+    public long knightDestinations(int square, Color color) {
+        if (!validOutOfBounce(square)) return 0;
+        long friendly = 0;
+        for (PieceType type : PIECE_TYPES) {
+            friendly |= pieces(color, type);
+        }
+        return KNIGHT_ATTACKS[square] & ~friendly;
+    }
+
+    private static long knightAttacks(long knights) {
+        return ((knights & ~A_FILE) << 15)
+             | ((knights & ~H_FILE) << 17)
+             | ((knights & ~AB_FILE) << 6)
+             | ((knights & ~GH_FILE) << 10)
+             | ((knights & ~A_FILE) >>> 17)
+             | ((knights & ~H_FILE) >>> 15)
+             | ((knights & ~AB_FILE) >>> 10)
+             | ((knights & ~GH_FILE) >>> 6);
     }
 
     private boolean isAttackedByKing(long target, Color byColor) {

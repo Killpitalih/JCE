@@ -5,10 +5,20 @@ import Game.Move;
 public class ScoredMove {
     private Move move;
     private int score;
+    private final boolean quiet;
 
     public ScoredMove(Move move, int score) {
+        this(move, score, false);
+    }
+
+    public ScoredMove(Move move, int score, boolean quiet) {
         this.move = move;
         this.score = score;
+        this.quiet = quiet;
+    }
+
+    public boolean isQuiet() {
+        return quiet;
     }
 
     public Move getMove() {

@@ -6,9 +6,13 @@ import Game.Piece;
 import Game.PieceType;
 // maybe sense to create separate class for pawns
 public class Evaluator {
+    private static final long A_FILE_MASK = 0x0101010101010101L;
     private static final int[] PASSED_PAWN_BONUS = {
         0, 0, 5, 10, 20, 35, 60, 0
     };
+    private static final long[] WHITE_PASSED_PAWN_MASKS = buildPassedPawnMasks(-1);
+    private static final long[] BLACK_PASSED_PAWN_MASKS = buildPassedPawnMasks(1);
+
     private static final int[][] BISHOP_DIRECTIONS = {
         {-1, -1}, {-1, 1},
         { 1, -1}, { 1, 1}
@@ -89,67 +93,24 @@ public class Evaluator {
     }
 
     private static int getGamePhase(Board board) {
-        int phase = 0;
-    
-        for (int i = 0; i < 64; i++) {
-            Piece piece = board.getPiece(i);
-    
-            if (piece == null) {
-                continue;
-            }
-    
-            phase += switch (piece.type()) {
-                case KNIGHT, BISHOP -> 1;
-                case ROOK -> 2;
-                case QUEEN -> 4;
-                default -> 0;
-            };
-        }
-    
+        int phase = board.getGamePhase();
         return Math.min(phase, 24);
     }
 
     private static int evaluateRookFile(Board board, Piece rook, int square) {
-        int file = square % 8;
-    
-        boolean friendlyPawn = false;
-        boolean enemyPawn = false;
-    
-        for (int rank = 0; rank < 8; rank++) {
-            int index = rank * 8 + file;
-    
-            Piece piece = board.getPiece(index);
-    
-            if (piece == null || piece.type() != PieceType.PAWN) {
-                continue;
-            }
-    
-            if (piece.color() == rook.color()) {
-                friendlyPawn = true;
-            } else {
-                enemyPawn = true;
-            }
-        }
-    
-        if (friendlyPawn) return 0;
-        if (enemyPawn) return 10;
+        long fileMask = A_FILE_MASK << (square % 8);
+        Color color = rook.color();
+        if ((board.getPawns(color) & fileMask) != 0) return 0;
+        if ((board.getPawns(color.opposite()) & fileMask) != 0) return 10;
         return 20;
     }
 
     private static int[] countPawnsByFile(Board board, Color color) {
         int[] counts = new int[8];
-    
-        for (int square = 0; square < 64; square++) {
-            Piece piece = board.getPiece(square);
-    
-            if (piece != null
-                    && piece.type() == PieceType.PAWN
-                    && piece.color() == color) {
-    
-                counts[square % 8]++;
-            }
+        long pawns = board.getPawns(color);
+        for (int file = 0; file < counts.length; file++) {
+            counts[file] = Long.bitCount(pawns & (A_FILE_MASK << file));
         }
-    
         return counts;
     }
 
@@ -172,27 +133,24 @@ public class Evaluator {
     }
 
     private static boolean isPassedPawn(Board board, Piece pawn, int square) {
-        int row = square / 8;
-        int file = square % 8;
-    
-        int direction = pawn.color() == Color.WHITE ? -1 : 1;
-    
-        for (int r = row + direction; r >= 0 && r < 8; r += direction) {
-            for (int f = Math.max(0, file - 1);
-                 f <= Math.min(7, file + 1);
-                 f++) {
-    
-                Piece other = board.getPiece(r * 8 + f);
-    
-                if (other != null
-                        && other.type() == PieceType.PAWN
-                        && other.color() != pawn.color()) {
-                    return false;
+        Color color = pawn.color();
+        long[] masks = color == Color.WHITE ? WHITE_PASSED_PAWN_MASKS : BLACK_PASSED_PAWN_MASKS;
+        return (board.getPawns(color.opposite()) & masks[square]) == 0;
+    }
+
+    private static long[] buildPassedPawnMasks(int direction) {
+        long[] masks = new long[64];
+        for (int square = 0; square < masks.length; square++) {
+            int file = square % 8;
+            int firstFile = Math.max(0, file - 1);
+            int lastFile = Math.min(7, file + 1);
+            for (int row = square / 8 + direction; row >= 0 && row < 8; row += direction) {
+                for (int f = firstFile; f <= lastFile; f++) {
+                    masks[square] |= 1L << ((row * 8 + f) ^ 56);
                 }
             }
         }
-    
-        return true;
+        return masks;
     }
 
     private static int evaluateMobility( Board board, Piece piece, int square) {
@@ -292,16 +250,16 @@ public class Evaluator {
         // Only evaluate kingside or queenside pawn shields.
         if (file > 2 && file < 5) return 0;
     
+        long friendlyPawns = board.getPawns(king.color());
         int score = 0;
     
         for (int f = Math.max(0, file - 1);
              f <= Math.min(7, file + 1);
              f++) {
     
-            if (isFriendlyPawn(board, row + direction, f, king.color())) {
+            if (hasPawnAt(friendlyPawns, row + direction, f)) {
                 score += 10;
-            } else if (isFriendlyPawn(
-                    board, row + 2 * direction, f, king.color())) {
+            } else if (hasPawnAt(friendlyPawns, row + 2 * direction, f)) {
                 score += 4;
             } else {
                 score -= 8;
@@ -311,16 +269,13 @@ public class Evaluator {
         return score * phase / 24;
     }
 
-    private static boolean isFriendlyPawn( Board board, int row, int file, Color color) {
+    private static boolean hasPawnAt(long pawns, int row, int file) {
         if (row < 0 || row >= 8 || file < 0 || file >= 8) {
             return false;
         }
     
-        Piece piece = board.getPiece(row * 8 + file);
-    
-        return piece != null
-            && piece.type() == PieceType.PAWN
-            && piece.color() == color;
+        int square = row * 8 + file;
+        return (pawns & (1L << (square ^ 56))) != 0;
     }
 }
 
