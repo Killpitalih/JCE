@@ -235,38 +235,69 @@ public class Evaluator {
         return mobility * 3;
     }
 
-    private static int evaluateKingSafety( Board board, Piece king, int square, int phase) {
+    private static final PieceType[] KING_ATTACKERS = {
+        PieceType.PAWN, PieceType.KNIGHT, PieceType.BISHOP, PieceType.ROOK, PieceType.QUEEN
+    };
+    private static final int[] KING_ATTACK_WEIGHTS = { 4, 9, 9, 12, 20 };
+
+    private static int evaluateKingSafety(Board board, Piece king, int square, int phase) {
         if (phase == 0) return 0;
-    
+
+        Color color = king.color();
         int row = square / 8;
         int file = square % 8;
-    
-        int direction = king.color() == Color.WHITE ? -1 : 1;
-        int homeRow = king.color() == Color.WHITE ? 7 : 0;
-    
-        // First version: evaluate kings near their home rank.
-        if (Math.abs(row - homeRow) > 1) return 0;
-    
-        // Only evaluate kingside or queenside pawn shields.
-        if (file > 2 && file < 5) return 0;
-    
-        long friendlyPawns = board.getPawns(king.color());
-        int score = 0;
-    
-        for (int f = Math.max(0, file - 1);
-             f <= Math.min(7, file + 1);
-             f++) {
-    
-            if (hasPawnAt(friendlyPawns, row + direction, f)) {
-                score += 10;
-            } else if (hasPawnAt(friendlyPawns, row + 2 * direction, f)) {
-                score += 4;
-            } else {
-                score -= 8;
+        int direction = color == Color.WHITE ? -1 : 1;
+        int homeRow = color == Color.WHITE ? 7 : 0;
+        int shield = 0;
+        int firstFile = Math.max(0, file - 1);
+        int lastFile = Math.min(7, file + 1);
+
+        if (Math.abs(row - homeRow) <= 1 && (file <= 2 || file >= 5)) {
+            long friendlyPawns = board.getPawns(color);
+            for (int f = firstFile; f <= lastFile; f++) {
+                if (hasPawnAt(friendlyPawns, row + direction, f)) {
+                    shield += 10;
+                } else if (hasPawnAt(friendlyPawns, row + 2 * direction, f)) {
+                    shield += 4;
+                } else {
+                    shield -= 8;
+                }
             }
         }
-    
-        return score * phase / 24;
+
+        // Include the king's square, its neighbors, and the second rank in front.
+        int firstRow = Math.max(0, row + (direction < 0 ? -2 : -1));
+        int lastRow = Math.min(7, row + (direction > 0 ? 2 : 1));
+        long zone = 0;
+        long files = ((1L << (lastFile - firstFile + 1)) - 1) << firstFile;
+        for (int r = firstRow; r <= lastRow; r++) {
+            zone |= files << ((7 - r) * 8);
+        }
+
+        Color enemy = color.opposite();
+        long attacked = 0;
+        long attackedTwice = 0;
+        int pressure = 0;
+        int attackers = 0;
+        for (int i = 0; i < KING_ATTACKERS.length; i++) {
+            PieceType type = KING_ATTACKERS[i];
+            long pieces = board.getPieces(enemy, type);
+            while (pieces != 0) {
+                int from = Long.numberOfTrailingZeros(pieces) ^ 56;
+                pieces &= pieces - 1;
+                long hits = board.attacksFrom(from, enemy, type) & zone;
+                if (hits == 0) continue;
+
+                attackers++;
+                pressure += KING_ATTACK_WEIGHTS[i] * Long.bitCount(hits);
+                attackedTwice |= attacked & hits;
+                attacked |= hits;
+            }
+        }
+
+        pressure = pressure * Math.min(attackers, 4) / 2;
+        pressure += 12 * Long.bitCount(attackedTwice);
+        return (shield - pressure) * phase / 24;
     }
 
     private static boolean hasPawnAt(long pawns, int row, int file) {

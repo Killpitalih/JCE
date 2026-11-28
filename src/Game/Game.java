@@ -199,6 +199,35 @@ public class Game {
         return new Board(board);
     }
 
+    public record NullMoveState(GameState state, GameStatus status) {}
+
+    public NullMoveState makeNullMove() {
+        NullMoveState previous = new NullMoveState(state, status);
+        state = new GameState(state);
+        state.switchTurn();
+        state.clearEnPassantPawnSquare();
+        validator.updateGame(board, state);
+        updateGameStatus();
+        return previous;
+    }
+
+    public void undoNullMove(NullMoveState previous) {
+        state = previous.state();
+        status = previous.status();
+        validator.updateGame(board, state);
+    }
+
+    public void fenPosition(String fen) {
+        Board loadedBoard = new Board();
+        GameState loadedState = new GameState();
+        FenParser.parse(fen, loadedBoard, loadedState);
+        board = loadedBoard;
+        state = loadedState;
+        history.clear();
+        validator.updateGame(board, state);
+        updateGameStatus();
+    }
+
     public long positionKey() {
         long key = 0L;
 

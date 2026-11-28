@@ -12,12 +12,17 @@ import Game.Color;
 import Game.Game;
 import Game.GameStatus;
 import Game.Move;
-import Game.Piece;
 import Game.PieceType;
 
 public class Search {
     static final int MATE_SCORE = 100_000;
     static final int MATE_THRESHOLD = 90_000;
+    private static final int REVERSE_FUTILITY_MARGIN = 150;
+    private static final int FUTILITY_MARGIN = 150;
+    private static final int ASPIRATION_START_DEPTH = 5;
+    private static final int ASPIRATION_MARGIN = 50;
+
+
     private final Map<Long, TranspositionEntry> transpositionTable = new HashMap<>();
     private final int[][][] history = new int[2][64][64]; // [color][from][to]
     private final Move[][] killerMoves = new Move[64][2]; // [ply]
@@ -39,7 +44,7 @@ public class Search {
         }
     }
 
-    private ScoredMove minimax(Game game, int depth, int alpha, int beta, boolean maximizingPlayer, Move preferredMove, boolean root, int ply) {
+    private ScoredMove minimax(Game game, int depth, int alpha, int beta, boolean maximizingPlayer, Move preferredMove, boolean root, int ply, boolean allowNullMove) {
         checkTime();
         nodes++;
 
@@ -50,7 +55,7 @@ public class Search {
 
         long key = game.positionKey();
         TranspositionEntry entry = transpositionTable.get(key);
-        if (entry != null && entry.depth() == depth && Math.abs((long) entry.score()) < MATE_THRESHOLD) {
+        if (entry != null && entry.depth() >= depth && Math.abs((long) entry.score()) < MATE_THRESHOLD) {
             int score = entry.score();
 
             boolean canReturn = switch (entry.bound()) {
@@ -71,7 +76,8 @@ public class Search {
 
         Move firstKiller = ply < killerMoves.length ? killerMoves[ply][0] : null;
         Move secondKiller = ply < killerMoves.length ? killerMoves[ply][1] : null;
-        List<ScoredMove> legalMoves = orderedMoves(game, game.getBoardSnapshot(), false, true, firstKiller, secondKiller);
+        Board board = game.getBoardSnapshot();
+        List<ScoredMove> legalMoves = orderedMoves(game, board, false, true, firstKiller, secondKiller);
         if (legalMoves.isEmpty()) {
             int score = 0;
             if (game.isSideToMoveInCheck()) {
@@ -79,6 +85,33 @@ public class Search {
             }
             return new ScoredMove(null, score);
         }
+
+        boolean pruneLateQuietMoves = false;
+        if (!root && depth <= 2
+                && (long) beta - alpha == 1
+                && alpha > -MATE_THRESHOLD && beta < MATE_THRESHOLD
+                && !game.isSideToMoveInCheck()) {
+            int margin = REVERSE_FUTILITY_MARGIN * depth;
+            int staticScore = Evaluator.evaluate(board);
+
+            boolean canCutOff = maximizingPlayer ? staticScore - margin >= beta : staticScore + margin <= alpha;
+            if (canCutOff) {
+                return new ScoredMove(null, maximizingPlayer ? beta : alpha);
+            }
+            int futilityMargin = FUTILITY_MARGIN * depth;
+            pruneLateQuietMoves = maximizingPlayer
+                ? staticScore + futilityMargin <= alpha
+                : staticScore - futilityMargin >= beta;
+        }
+
+        if (allowNullMove && !root && depth >= 4
+                && (long) beta - alpha == 1
+                && alpha > -MATE_THRESHOLD && beta < MATE_THRESHOLD
+                && !game.isSideToMoveInCheck()
+                && canCutOffWithNullMove(game, board, depth, alpha, beta, maximizingPlayer, ply)) {
+            return new ScoredMove(null, maximizingPlayer ? beta : alpha);
+        }
+
         ScoredMove bestMove = null;
 
         if (preferredMove != null) { // move from previous depth as preferred move
@@ -93,15 +126,15 @@ public class Search {
         }
 
         boolean canReduce = !root && depth >= 4 && !game.isSideToMoveInCheck();
-        //canReduce = false;   // to remove LMR
         int moveIndex = 0;
 
         if (maximizingPlayer) {
             int maxEval = Integer.MIN_VALUE;
             for (ScoredMove candidate : legalMoves) {
                 Move move = candidate.getMove();
-                boolean reduce = canReduce && moveIndex >= 4 && candidate.isQuiet();
-                int score = searchPvsChild(game, move, depth, alpha, beta, true, reduce, moveIndex == 0, ply);
+                int reduction = canReduce && candidate.isQuiet() ? lateMoveReduction(depth, moveIndex) : 0;
+                boolean skipQuiet = pruneLateQuietMoves && moveIndex >= 4 && candidate.isQuiet();
+                int score = searchPvsChild(game, move, depth, alpha, beta, true, reduction, moveIndex == 0, ply, skipQuiet);
                 moveIndex++;
 
                 if (score > maxEval) {
@@ -122,8 +155,9 @@ public class Search {
             int minEval = Integer.MAX_VALUE;
             for (ScoredMove candidate : legalMoves) {
                 Move move = candidate.getMove();
-                boolean reduce = canReduce && moveIndex >= 4 && candidate.isQuiet();
-                int score = searchPvsChild(game, move, depth, alpha, beta, false, reduce, moveIndex == 0, ply);
+                int reduction = canReduce && candidate.isQuiet() ? lateMoveReduction(depth, moveIndex) : 0;
+                boolean skipQuiet = pruneLateQuietMoves && moveIndex >= 4 && candidate.isQuiet();
+                int score = searchPvsChild(game, move, depth, alpha, beta, false, reduction, moveIndex == 0, ply, skipQuiet);
                 moveIndex++;
 
                 if (score < minEval) {
@@ -159,22 +193,64 @@ public class Search {
         return bestMove;
     }
 
-    private int searchPvsChild(Game game, Move move, int depth, int alpha, int beta, boolean maximizingPlayer, boolean reduce, boolean firstMove, int ply) {
+    private boolean canCutOffWithNullMove(Game game, Board board, int depth, int alpha,
+                                          int beta, boolean maximizingPlayer, int ply) {
+        Color side = game.nextMovingColor();
+        long nonPawnMaterial = board.getPieces(side, PieceType.KNIGHT)
+            | board.getPieces(side, PieceType.BISHOP)
+            | board.getPieces(side, PieceType.ROOK)
+            | board.getPieces(side, PieceType.QUEEN);
+        if (nonPawnMaterial == 0) {
+            return false;
+        }
+
+        int staticScore = Evaluator.evaluate(board);
+        if (maximizingPlayer ? staticScore < beta : staticScore > alpha) {
+            return false;
+        }
+
+        Game.NullMoveState previous = game.makeNullMove();
+        try {
+            if (game.getGameStatus() != GameStatus.ONGOING) {
+                return false;
+            }
+            // The window is already one point wide. Spend one ply on the pass
+            // and reduce the remaining search by another two plies.
+            int score = minimax(game, depth - 3, alpha, beta, !maximizingPlayer,
+                null, false, ply + 1, false).getScore();
+            return Math.abs((long) score) < MATE_THRESHOLD
+                && (maximizingPlayer ? score >= beta : score <= alpha);
+        } finally {
+            game.undoNullMove(previous);
+        }
+    }
+
+    private static int lateMoveReduction(int depth, int moveIndex) {
+        if (moveIndex < 4) return 0;
+        return depth >= 7 && moveIndex >= 8 ? 2 : 1;
+    }
+
+    private int searchPvsChild(Game game, Move move, int depth, int alpha, int beta, boolean maximizingPlayer, int reduction, boolean firstMove, int ply, boolean skipQuiet) {
         int probeAlpha = firstMove || maximizingPlayer ? alpha : beta - 1;
         int probeBeta = firstMove || !maximizingPlayer ? beta : alpha + 1;
 
-        game.makeMoveUnchecked(move, depth == 1);
+        game.makeMoveUnchecked(move, depth == 1 || skipQuiet);
         try {
-            if (reduce && !game.isSideToMoveInCheck()) {
-                int trialScore = minimax(game, depth - 2, probeAlpha, probeBeta, !maximizingPlayer, null, false, ply+1).getScore();
+            if (skipQuiet && game.getGameStatus() == GameStatus.ONGOING) {
+                // Keep the score and move from the children already searched.
+                return maximizingPlayer ? Integer.MIN_VALUE : Integer.MAX_VALUE;
+            }
+            if (reduction > 0 && !game.isSideToMoveInCheck()) {
+                int reducedDepth = depth - 1 - reduction;
+                int trialScore = minimax(game, reducedDepth, probeAlpha, probeBeta, !maximizingPlayer, null, false, ply + 1, true).getScore();
                 if (maximizingPlayer ? trialScore <= probeAlpha : trialScore >= probeBeta) {
                     return trialScore;
                 }
            }
 
-            int score = minimax(game, depth - 1, probeAlpha, probeBeta, !maximizingPlayer, null, false, ply+1).getScore();
+            int score = minimax(game, depth - 1, probeAlpha, probeBeta, !maximizingPlayer, null, false, ply + 1, true).getScore();
             if (!firstMove && score > alpha && score < beta) {
-                return minimax(game, depth - 1, alpha, beta, !maximizingPlayer, null, false, ply+1).getScore();
+                return minimax(game, depth - 1, alpha, beta, !maximizingPlayer, null, false, ply + 1, true).getScore();
             }
             return score;
         } finally {
@@ -255,8 +331,9 @@ public class Search {
 
             int priority = 0;
             if (victim != null) {
-                // Favor valuable victims first, then cheaper attackers.
-                priority = 8 * orderingValue(victim) - orderingValue(attacker);
+                int exchange = StaticExchange.evaluate(board, move, game.nextMovingColor(), attacker, victim);
+                int capturePriority = 8 * orderingValue(victim) - orderingValue(attacker);
+                priority = exchange * 64 + capturePriority;
             }
             if (move.promotion() != null) {
                 priority += 100 + orderingValue(move.promotion());
@@ -326,16 +403,27 @@ public class Search {
         boolean maximizingPlayer = game.nextMovingColor() == Color.WHITE;
         Move bestMove = legalMoves.get(0); // Fallback if depth 1 runs out of time .
         Move preferredMove = null;
+        int previousScore = 0;
 
         try {
             for (int currentDepth = 1; currentDepth <= depth; currentDepth++) {
-                ScoredMove result = minimax(game, currentDepth, Integer.MIN_VALUE, Integer.MAX_VALUE, maximizingPlayer, preferredMove, true, 0);
+                boolean useAspiration = currentDepth >= ASPIRATION_START_DEPTH
+                    && Math.abs(previousScore) < MATE_THRESHOLD - ASPIRATION_MARGIN;
+                int alpha = useAspiration ? previousScore - ASPIRATION_MARGIN : Integer.MIN_VALUE;
+                int beta = useAspiration ? previousScore + ASPIRATION_MARGIN : Integer.MAX_VALUE;
+                ScoredMove result = minimax(game, currentDepth, alpha, beta,
+                    maximizingPlayer, preferredMove, true, 0, true);
+                if (useAspiration && (result.getScore() <= alpha || result.getScore() >= beta)) {
+                    result = minimax(game, currentDepth, Integer.MIN_VALUE, Integer.MAX_VALUE,
+                        maximizingPlayer, preferredMove, true, 0, true);
+                }
                 if (result.getMove() == null) {
                     break;
                 }
                 bestMove = result.getMove();
                 preferredMove = bestMove; // Use the best move from the previous depth as the preferred move for the next depth
-                int score = maximizingPlayer ? result.getScore() : -result.getScore();
+                previousScore = result.getScore();
+                int score = maximizingPlayer ? previousScore : -previousScore;
                 if (reportProgress != null) {
                     reportProgress.accept(new IterationInfo(currentDepth, score, nodes, System.nanoTime() - startNanos));
                 }
@@ -349,6 +437,10 @@ public class Search {
         return bestMove;
     }
 }
-// history heuristic.
-// killer moves.
+// null move pruning
+// futility pruning
+// reverse futility pruning
+// fen support
+// king safety check
+// aspiration window
 // codex resume 01a1ffc8-7740-7021-bf78-73e30831b025

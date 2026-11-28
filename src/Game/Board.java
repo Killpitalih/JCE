@@ -79,9 +79,11 @@ public class Board extends BitBoard {
     }
 
     private boolean isAttackedByKing(long target, Color byColor) {
-        long king = pieces(byColor, PieceType.KING);
+        return (kingAttacks(pieces(byColor, PieceType.KING)) & target) != 0;
+    }
 
-        long attacks = ((king & ~H_FILE) << 9)
+    private static long kingAttacks(long king) {
+        return ((king & ~H_FILE) << 9)
                      | ((king & ~H_FILE) << 1)
                      | ((king & ~H_FILE) >>> 7)
                      | ((king & ~A_FILE) << 7)
@@ -89,7 +91,6 @@ public class Board extends BitBoard {
                      | ((king & ~A_FILE) >>> 9)
                      | (king << 8)
                      | (king >>> 8);
-        return (attacks & target) != 0;
     }
 
     private boolean isAttackedByRook(long target, Color byColor) {
@@ -127,6 +128,61 @@ public class Board extends BitBoard {
             || isAttackedAlongRay(target, queen, occupiedSquares, -1, A_FILE)
             || isAttackedAlongRay(target, queen, occupiedSquares, 8, 0L)
             || isAttackedAlongRay(target, queen, occupiedSquares, -8, 0L);
+    }
+
+    // Takes a board index (a8 = 0) and returns a bitboard (a1 = bit 0).
+    // Sliding attacks include the first occupied square in each direction.
+    public long attacksFrom(int square, Color color, PieceType type) {
+        return attacksFrom(square, color, type, occupied());
+    }
+
+    public long attacksFrom(int square, Color color, PieceType type, long blockers) {
+        long source = 1L << (square ^ 56);
+        if (type == PieceType.KNIGHT) {
+            return KNIGHT_ATTACKS[square];
+        }
+        if (type == PieceType.PAWN) {
+            return color == Color.WHITE
+                ? ((source & ~A_FILE) << 7) | ((source & ~H_FILE) << 9)
+                : ((source & ~A_FILE) >>> 9) | ((source & ~H_FILE) >>> 7);
+        }
+
+        if (type == PieceType.KING) {
+            return kingAttacks(source);
+        }
+
+        long attacks = 0;
+        if (type == PieceType.ROOK || type == PieceType.QUEEN) {
+            attacks |= rayAttacks(source, blockers, 1, H_FILE)
+                | rayAttacks(source, blockers, -1, A_FILE)
+                | rayAttacks(source, blockers, 8, 0L)
+                | rayAttacks(source, blockers, -8, 0L);
+        }
+        if (type == PieceType.BISHOP || type == PieceType.QUEEN) {
+            attacks |= rayAttacks(source, blockers, 7, A_FILE)
+                | rayAttacks(source, blockers, 9, H_FILE)
+                | rayAttacks(source, blockers, -7, H_FILE)
+                | rayAttacks(source, blockers, -9, A_FILE);
+        }
+        return attacks;
+    }
+
+    public long getOccupiedSquares() {
+        return occupied();
+    }
+
+    public long getPieces(Color color, PieceType type) {
+        return pieces(color, type);
+    }
+
+    private static long rayAttacks(long square, long blockers, int shift, long edgeFile) {
+        long attacks = 0;
+        while (square != 0 && (square & edgeFile) == 0) {
+            square = shift > 0 ? square << shift : square >>> -shift;
+            attacks |= square;
+            if ((square & blockers) != 0) break;
+        }
+        return attacks;
     }
 
     private static boolean isAttackedAlongRay(long target, long attackers, long occupiedSquares, int shift, long edgeFile) {

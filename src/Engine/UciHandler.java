@@ -1,5 +1,6 @@
 package Engine;
 
+import java.util.Arrays;
 import java.util.Scanner;
 
 import Game.Game;
@@ -79,16 +80,26 @@ public class UciHandler {
     }
 
     private void handlePosition(String command) {
-        String[] parts = command.split(" ");
+        String[] parts = command.split("\\s+");
         int index = 1; // Start after "position"
 
         if (parts[index].equals("startpos")) {
             game = new Game();
             index++;
         } else if (parts[index].equals("fen")) {
-            // TODO
-            System.err.println("FEN parsing not implemented yet.");
-            return;
+            int fenEnd = index + 7;
+            if (parts.length < fenEnd || (parts.length > fenEnd && !parts[fenEnd].equals("moves"))) {
+                System.err.println("Expected six FEN fields followed by optional moves");
+                return;
+            }
+            String fen = String.join(" ", Arrays.copyOfRange(parts, index + 1, fenEnd));
+            try {
+                game.fenPosition(fen);
+            } catch (IllegalArgumentException error) {
+                System.err.println(error.getMessage());
+                return;
+            }
+            index = fenEnd;
         }
 
         if (index < parts.length && parts[index].equals("moves")) {
