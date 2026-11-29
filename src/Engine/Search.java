@@ -437,10 +437,3 @@ public class Search {
         return bestMove;
     }
 }
-// null move pruning
-// futility pruning
-// reverse futility pruning
-// fen support
-// king safety check
-// aspiration window
-// codex resume 01a1ffc8-7740-7021-bf78-73e30831b025

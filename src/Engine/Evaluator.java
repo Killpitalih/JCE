@@ -318,12 +318,3 @@ public class Evaluator {
  * Check whether move would destroy castling rights or expose the king to checks.
 */
 
-/*
-Current focus - Evaluation
-
-Material + PST → Open files → Pawn structure → Mobility → King safety
-
-Next search improvements - After evaluation
-
-Quiescence search → Move ordering → Transposition table → Time management
-*/

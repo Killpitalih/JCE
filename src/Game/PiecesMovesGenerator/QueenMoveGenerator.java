@@ -12,7 +12,7 @@ public class QueenMoveGenerator implements MoveGenerator {
         List<Integer> moves = new java.util.ArrayList<>();
         Piece movingPiece = board.getPiece(squareIndex);
 
-        long destinations = board.queenDestinations(squareIndex, movingPiece.color());
+        long destinations = board.queenDestinations (squareIndex, movingPiece.color());
         while (destinations != 0L) {
             moves.add(Long.numberOfTrailingZeros(destinations) ^ 56);
             destinations &= destinations - 1L;
