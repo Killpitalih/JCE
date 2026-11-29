@@ -295,4 +295,11 @@ public class BitBoard {
         return blackPawns | blackKnights | blackBishops | blackRooks | blackQueens | blackKing |
                whitePawns | whiteKnights | whiteBishops | whiteRooks | whiteQueens | whiteKing;
     }
+
+    protected long occupied(Color byColor) {
+        return switch (byColor) {
+            case WHITE -> whitePawns | whiteKnights | whiteBishops | whiteRooks | whiteQueens | whiteKing;
+            case BLACK -> blackPawns | blackKnights | blackBishops | blackRooks | blackQueens | blackKing; 
+        };
+    }
 }

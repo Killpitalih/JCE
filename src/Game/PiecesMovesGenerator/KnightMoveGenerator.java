@@ -14,9 +14,8 @@ public class KnightMoveGenerator implements MoveGenerator {
     public List<Integer> generateMoves(int squareIndex, Board board, GameState state) {
         List<Integer> moves = new ArrayList<>();
         Piece movingPiece = board.getPiece(squareIndex);
-        if (movingPiece == null) {
-            return moves;
-        }
+
+        if (movingPiece == null) return moves; 
 
         long destinations = board.knightDestinations(squareIndex, movingPiece.color());
         for (int offset : OFFSETS) {
